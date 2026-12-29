@@ -9,6 +9,7 @@ import type { DartScorer } from "./modules/dart-scorer/index.ts";
 import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
 import type { Play } from "./useGame";
+import { createZoomer, SIZE, type Zoomer } from "./zoom";
 
 // The scorer is the one big part, so it loads only when somebody turns the camera on.
 const loadScorer = () => import("./modules/dart-scorer/index.ts");
@@ -39,6 +40,10 @@ export interface Media {
   /** Whether the thrower's picture is really arriving. */
   watching: boolean;
   scoring: boolean;
+  zoom: number;
+  zoomer: Zoomer | null;
+  /** Zooms so that the board fills the picture. Missing until the board is found. */
+  fit?: () => void;
   /** Why the thrower's video is not showing, if it is not. */
   videoNote: string;
 }
@@ -55,13 +60,16 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
   const now = useRef(s); now.current = s;
   const cam = useRef(stream); cam.current = stream;
   const gone = useRef(false), pulled = useRef("");
+  const [zoomer, setZoomer] = useState<Zoomer | null>(null), [zoom, setZoom] = useState(1), [zooming, setZooming] = useState(false), [place, setPlace] = useState<{ x: number; y: number; r: number } | null>(null);
+  // From the start of a zoom until the board is found again, a change in the picture is not a dart.
+  const moving = useRef(false), unsettled = useRef(false);
   useEffect(() => () => { gone.current = true; }, []);
 
   const openCam = async () => {
     unlockVoice();
     setErr("");
     try {
-      const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
+      const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, ...SIZE } });
       if (gone.current) { st.getTracks().forEach((t) => t.stop()); return; } // left the game while iPhone was asking
       st.getVideoTracks()[0].addEventListener("ended", () => { setStream(null); setErr("The camera stopped. Turn it on again"); });
       setStream(st);
@@ -83,6 +91,23 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
     return () => { document.removeEventListener("visibilitychange", play); stream.getVideoTracks()[0].removeEventListener("unmute", play); };
   }, [stream]);
 
+  useEffect(() => {
+    if (!stream) return;
+    const z = createZoomer(stream.getVideoTracks()[0], {
+      change: (v) => { setZoom(v); localStorage.setItem("zoom", String(v)); },
+      moving: (m) => {
+        moving.current = m;
+        if (scorer.current) { unsettled.current = true; scorer.current.cameraMoving(m); }
+        setZooming(m);
+        if (m) setPlace(null);
+      },
+    });
+    setZoomer(z);
+    setZoom(1);
+    z.set(Number(localStorage.getItem("zoom")) || 1);
+    return () => { z.close(); setZoomer(null); setZooming(false); setPlace(null); moving.current = unsettled.current = false; };
+  }, [stream]);
+
   // Camera scoring
   useEffect(() => {
     const el = mine.current;
@@ -92,9 +117,12 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
       if (off) return;
       const sc = m.createDartScorer(el);
       scorer.current = sc;
-      const myTurn = () => { const g = now.current; return currentTurn(g).p === me && !g.confirm; };
+      const myTurn = () => { const g = now.current; return currentTurn(g).p === me && !g.confirm && !moving.current && !unsettled.current; };
       sc.setIdle(currentTurn(now.current).p !== me);
-      sc.on("boardStatus", setBoard);
+      unsettled.current = moving.current;
+      if (moving.current) sc.cameraMoving(true);
+      sc.on("boardStatus", (v) => { setBoard(v); if (v === "locked" && !moving.current) unsettled.current = false; });
+      sc.on("board", (v) => { if (!moving.current) setPlace(v); });
       sc.on("lighting", (v) => setLight(v.ok ? "" : v.reason ?? "The light is too poor to score"));
       sc.on("framing", (v) => setFrame(v.ok ? "" : v.hint ?? "Move the phone to fit the whole board"));
       sc.on("dart", (d) => {
@@ -109,7 +137,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
       });
       sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
     }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
-    return () => { off = true; scorer.current?.stop(); scorer.current = null; setBoard("loading"); setLight(""); setFrame(""); };
+    return () => { off = true; scorer.current?.stop(); scorer.current = null; unsettled.current = false; setPlace(null); setBoard("loading"); setLight(""); setFrame(""); };
   }, [stream, score]);
   useEffect(() => {
     if (cur.p === me) scorer.current?.resetTurn();
@@ -156,8 +184,18 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
   }, [cur.p]);
 
   const scoring = !!stream && score && board !== "failed";
-  const tip = !scoring ? "" : board === "loading" ? "Loading camera scoring. The first time takes a moment" : light || frame || (board === "locked" ? "Board found. Throw when ready" : board === "lost" ? "Lost the board. Point the phone back at it" : "Looking for the board");
+  const tip = !scoring ? "" : board === "loading" ? "Loading camera scoring. The first time takes a moment" : zooming ? "Zooming" : light || frame || (board === "locked" ? "Board found. Throw when ready" : board === "lost" ? "Lost the board. Point the phone back at it" : "Looking for the board");
+  const fit = place && zoomer?.real ? () => {
+    const el = mine.current!, w = el.videoWidth, h = el.videoHeight;
+    // The rim with the numbers reaches a third further out than the double ring. Zoom grows from the middle of the picture.
+    const rim = place.r * Math.min(w, h) * 1.36, dx = Math.abs(place.x - 0.5) * w, dy = Math.abs(place.y - 0.5) * h;
+    const grow = 0.96 * Math.min(w / 2 / (dx + rim), h / 2 / (dy + rim));
+    if (grow > 1 && grow < 1.1 && rim < Math.min(w, h) * 0.4) toast("Move the phone so the board is in the middle, then try again");
+    else if (Math.abs(grow - 1) < 0.05) toast("The board already fills the picture");
+    else zoomer.set(zoom * grow);
+  } : undefined;
   return {
+    zoom, zoomer, fit,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,
     watching: cur.p !== me && !!remotes[cur.p] && !!flows[cur.p],
@@ -175,8 +213,28 @@ export function MediaView({ m, my, big, wanted }: { m: Media; my: boolean; big: 
   const far = useRef<HTMLVideoElement>(null);
   useEffect(() => { if (far.current) attachVideo(far.current, m.theirs); }, [m.theirs]);
   const show = m.camOn && my && big;
+  const touches = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef<{ gap: number; zoom: number } | null>(null);
+  const gap = () => { const [a, b] = [...touches.current.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  const down = (e: PointerEvent) => {
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    pinch.current = touches.current.size === 2 ? { gap: Math.max(20, gap()), zoom: m.zoom } : null;
+  };
+  const move = (e: PointerEvent) => {
+    if (!touches.current.has(e.pointerId)) return;
+    touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current) m.zoomer?.set(pinch.current.zoom * (gap() / pinch.current.gap));
+  };
+  const up = (e: PointerEvent) => { touches.current.delete(e.pointerId); pinch.current = null; };
+  useEffect(() => { if (!show) { touches.current.clear(); pinch.current = null; } }, [show]);
   return <>
-    <div class={show ? "media own big" : "media off"}><video ref={m.mine} muted playsInline autoplay />{show && m.tip && <div class={`tip ${m.tipBad ? "bad" : ""}`} aria-live="polite">{m.tip}</div>}</div>
+    <div class={show ? "media own big" : "media off"} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
+      <video ref={m.mine} muted playsInline autoplay style={m.zoomer && !m.zoomer.real ? `transform:scale(${m.zoom})` : ""} />
+      {show && m.zoomer && <div class="zoom" role="group" aria-label="Camera zoom">
+        <button aria-label="Zoom out" disabled={m.zoom <= m.zoomer.min} onClick={() => m.zoomer!.set(m.zoom / 1.25)}>−</button>
+        <button aria-label="Reset zoom" onClick={() => m.zoomer!.set(1)}>{m.zoom.toFixed(1)}×</button>
+        <button aria-label="Zoom in" disabled={m.zoom >= m.zoomer.max} onClick={() => m.zoomer!.set(m.zoom * 1.25)}>+</button>
+        {m.fit && <button class="fit" onClick={m.fit}>Fit board</button>}</div>}
+      {show && m.tip && <div class={`tip ${m.tipBad ? "bad" : ""}`} aria-live="polite">{m.tip}</div>}</div>
     {m.theirs && <div class={m.watching ? "media big" : "media off"}><video ref={far} muted playsInline autoplay /></div>}
     {!m.camOn && wanted && <Act class="btn slim wide" onAct={m.openCam}>{m.camError ? "Try the camera again" : "Turn on the camera"}</Act>}
     {m.camError && <p class="err small">{m.camError}</p>}

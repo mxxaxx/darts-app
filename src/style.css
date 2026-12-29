@@ -84,3 +84,7 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .hist { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 10px; align-items: center; } .hist .ds { display: flex; gap: 5px; } .hist .ds button { min-width: 48px; min-height: 44px; background: var(--panel2); border-radius: 8px; font: 700 17px/1 var(--num); padding: 0 6px; } .hist .ds .was { box-shadow: inset 0 0 0 2px var(--amber); }
 @media (max-height: 700px) { .score .n { font-size: 56px; } .dart { min-height: 48px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.media.own { touch-action: none; }
+.zoom { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; }
+.zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(20 22 15 / .8); font: 700 19px/1 var(--num); padding: 0 12px; }
+.zoom .fit { margin-left: auto; font-size: 16px; }
