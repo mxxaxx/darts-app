@@ -32,8 +32,8 @@ const scenes = {
 const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 const bad = [];
-for (const [n, c] of Object.entries(scenes).filter(([n]) => !only || only.includes(n))) for (const [tag, size] of [["", {}], ["-small", { viewport: { width: 375, height: 553 } }]]) {
-  if (tag && !c.hash.includes("game")) continue;
+const jobs = Object.entries(scenes).filter(([n]) => !only || only.includes(n)).flatMap(([n, c]) => [["", {}], ["-small", { viewport: { width: 375, height: 553 } }]].filter(([tag]) => !tag || c.hash.includes("game")).map(([tag, size]) => ({ n, c, tag, size })));
+const work = async ({ n, c, tag, size }) => {
   const ctx = await browser.newContext({ ...phone, ...size, permissions: ["camera"] }), p = await ctx.newPage(); p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => bad.push(`${n}: ${e.message}`));
   if (!c.out) await ctx.addInitScript((s) => { localStorage.setItem("sb-127-auth-token", s); localStorage.setItem("sb-wgiyjgiulywtahjmrzpu-auth-token", s); }, JSON.stringify(session));
@@ -49,5 +49,6 @@ for (const [n, c] of Object.entries(scenes).filter(([n]) => !only || only.includ
   const over = await p.evaluate(() => { const g = document.querySelector(".game"); return { side: document.documentElement.scrollWidth > innerWidth, down: !!g && (g.scrollHeight > innerHeight + 1 || [...g.querySelectorAll(".n, .btn, .pad button, .who")].some((e) => { const b = e.getBoundingClientRect(); return b.bottom > innerHeight + 1 || b.right > innerWidth + 1; })), clip: [...document.querySelectorAll(".game .n")].some((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1; }) }; });
   if (over.side || over.down || over.clip) bad.push(`${n}${tag} does not fit: ${JSON.stringify(over)}`);
   await ctx.close();
-}
+};
+await Promise.all(Array.from({ length: 4 }, async () => { while (jobs.length) await work(jobs.shift()); }));
 await browser.close(); assert.deepEqual(bad, []); console.log("look ok");
