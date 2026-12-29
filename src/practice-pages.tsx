@@ -57,7 +57,7 @@ export function PracticeGame({ me }: { me: string }) {
     return saved && new LocalGame(me, saved, () => tick((n) => n + 1), toast);
   }, [me, round]);
   useEffect(() => { if (!g) { location.replace("#/practice"); return; } g.wake(); return () => g.close(); }, [g]);
-  useCaller(g?.saved.state ?? null);
+  useCaller(g?.saved.state ?? null, me);
   if (!g) return null;
   const { saved } = g, s = saved.state, finish = saved.setup.kind === "finish";
   if (s.winner === null) return <Board live={g} s={s} me={me} solo={{

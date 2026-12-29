@@ -2,11 +2,14 @@
 import { checkout, currentTurn, value, type GameState } from "../supabase/functions/game/engine.ts";
 import type { CallerEvent } from "./modules/voice-caller/index.ts";
 
-export function diff(a: GameState | null, b: GameState | null): CallerEvent[] {
+const ready = (s: GameState, me?: string): CallerEvent[] => (currentTurn(s).p === me ? [{ type: s.cfg.solo ? "next" : "yours" }] : []);
+
+/** `me` is who holds this phone: they hear when it is their throw. */
+export function diff(a: GameState | null, b: GameState | null, me?: string): CallerEvent[] {
   if (!a || !b || a === b) return [];
   if (b.winner !== null || a.leg !== b.leg) {
     const won = (g: GameState) => g.legsWon[0] + g.legsWon[1];
-    return won(b) > won(a) ? [{ type: "win" }] : [];
+    return [...(won(b) > won(a) ? [{ type: "win" } as const] : []), ...(b.winner === null ? ready(b, me) : [])];
   }
   const out: CallerEvent[] = [];
   const k = a.turns.length - 1;
@@ -35,6 +38,6 @@ export function diff(a: GameState | null, b: GameState | null): CallerEvent[] {
   // Alone, "you require" would only repeat what was just called.
   if (passed && next.t !== was.t && checkout(b.left[next.t], 3, b.cfg.doubleOut)) {
     out.push({ type: "require", left: b.left[next.t] });
-  }
+  } else if (passed) out.push(...ready(b, me));
   return out;
 }

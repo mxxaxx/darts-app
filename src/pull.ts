@@ -19,7 +19,9 @@ export function mismatch(s: GameState, c: Seen | null): string {
 /** What pulling the darts does: pass now, count down first, or wait for a tap. */
 export function onPull(s: GameState, me: string, wrong: string): "pass" | "count" | "ignore" {
   const cur = currentTurn(s);
-  if (cur.p !== me || s.confirm || cur.out || !cur.darts.length) return "ignore"; // a finished leg cannot be undone, so it takes a tap
+  if (cur.p !== me || s.confirm || !cur.darts.length) return "ignore";
+  // A finished leg cannot be undone. Against somebody else it takes a tap, alone it counts down.
+  if (cur.out) return s.cfg.solo ? "count" : "ignore";
   return s.turnOver && !wrong && !s.proposal ? "pass" : "count";
 }
 
@@ -29,7 +31,7 @@ export function usePull(s: GameState, me: string, live: Play, held: boolean) {
   const cur = currentTurn(s), key = `${s.leg}.${s.turns.length}`;
   const [at, setAt] = useState(""), [left, setLeft] = useState(WAIT_S);
   const ref = useRef(s); ref.current = s;
-  const on = at === key && cur.p === me && !cur.out && !s.confirm;
+  const on = at === key && cur.p === me && (!cur.out || !!s.cfg.solo) && !s.confirm;
   const stop = held || !!s.proposal;
   // Any change to the darts starts the countdown again, so there is always time to see the result.
   const sig = cur.darts.map((d) => `${d.s}x${d.m}`).join();

@@ -50,6 +50,8 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
       if (ask && x.off < 14 && !over) tell("I didn't catch that. Say it again", ASK_MS);
       return;
     }
+    // "Next three darts" sounds like "next turn" and "no darts", which mean nothing before the first dart.
+    if (over && ["turn", "leg", "none"].includes(x.heard.kind) && !currentTurn(s).darts.length) return;
     const r = command(x.heard, s, me, mem.current, { solo: !!solo, finish: solo?.finish, seen: media.scoring ? media.seen : null, pulling: !!media.pull });
     if (!r) return;
     caller.hush();
