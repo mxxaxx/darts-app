@@ -17,6 +17,8 @@ export interface DartScorer {
   setIdle(idle: boolean): void;
   /** The player took back a dart that was not one, so the turn has one more to come. */
   expectMore(): void;
+  /** true when a zoom begins, false once it has settled. No darts are reported from the start of a zoom until the next 'locked'. */
+  cameraMoving(on: boolean): void;
   on<K extends keyof ScorerEvents>(event: K, cb: (value: ScorerEvents[K]) => void): () => void;
 }
 
@@ -60,6 +62,7 @@ export function createDartScorer(video: HTMLVideoElement): DartScorer {
     stop() { clearTimeout(timer); worker?.terminate(); worker = null; inFlight = false; },
     setIdle(idle) { gap = idle ? IDLE_GAP : GAP; },
     expectMore() { worker?.postMessage({ more: true }); },
+    cameraMoving(on) { worker?.postMessage({ moving: on }); },
     resetTurn() { worker?.postMessage({ reset: true }); },
     on(event, cb) {
       const set = subs.get(event) ?? new Set(); subs.set(event, set); set.add(cb as (v: never) => void);

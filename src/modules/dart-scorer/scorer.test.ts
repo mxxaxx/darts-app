@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { apply, scoreAt } from './geometry.ts';
 import { findBoard } from './boardFinder.ts';
+import { ScorerCore } from './scorer.ts';
+import { FLAT } from './tipNet.ts';
 
 describe('scoreAt', () => {
   it('reads the usual beds', () => {
@@ -33,4 +35,49 @@ describe('findBoard', () => {
       expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeLessThan(1.5);
     }
   });
+});
+
+/** A drawn board with blue blocks for darts, `k` px per mm. */
+function draw(k: number, darts: [number, number][], cx = 240, cy = 240) {
+  const n = 480, data = new Uint8ClampedArray(n * n * 4);
+  for (let y = 0, p = 0; y < n; y++) for (let x = 0; x < n; x++, p += 4) {
+    const X = (x - cx) / k, Y = (y - cy) / k, r = Math.hypot(X, Y), s = scoreAt(X, Y), w = Math.floor(((Math.atan2(X, -Y) * 180) / Math.PI + 369) / 18) % 20;
+    const col = darts.some(([a, b]) => Math.abs(X - a) < 8 && Math.abs(Y - b) < 8) ? [30, 60, 230] : r > 225 ? [140, 130, 120] : r > 170 ? [20, 20, 20]
+      : s.multiplier === 1 && s.segment !== 25 ? (w % 2 ? [225, 210, 175] : [25, 24, 22]) : (s.segment === 25 ? s.multiplier === 2 : w % 2 === 0) ? [190, 40, 35] : [20, 120, 60];
+    data.set([...col, 255], p);
+  }
+  return { data, width: n, height: n };
+}
+/** Stands in for the network: a tip wherever blue is new. */
+const fakeNet = (at: [number, number][]) => async (x: Float32Array) => {
+  const n = FLAT * FLAT, m = FLAT / 2, o = new Float32Array(3 * m * m).fill(-10, 0, m * m);
+  for (const [a, b] of at) {
+    const px = Math.round(a / 0.8 + m), py = Math.round(b / 0.8 + m), i = py * FLAT + px, blue = (c: number) => x[c * n + 2 * n + i] > 0.7 && x[c * n + i] < 0.4;
+    if (blue(3) && !blue(0)) o[(py >> 1) * m + (px >> 1)] = 3;
+  }
+  return o;
+};
+
+describe('ScorerCore', () => {
+  const A: [number, number] = [0, -60], B: [number, number] = [70, 40];
+  const setup = () => {
+    const got: string[] = [], core = new ScorerCore(fakeNet([A, B]), (e, v) => { if (e === 'dart') got.push(`dart ${(v as { segment: number }).segment}`); else if (e === 'dartsRemoved' || (e === 'boardStatus' && v === 'locked')) got.push(e === 'boardStatus' ? 'locked' : e); });
+    const show = async (im: ReturnType<typeof draw>, n = 22) => { for (let i = 0; i < n; i++) await core.frame(im, im, () => im); };
+    return { got, core, show };
+  };
+  it('scores a dart once and sees it pulled', async () => {
+    const { got, show } = setup();
+    await show(draw(1.1, [])); await show(draw(1.1, [A])); await show(draw(1.1, []));
+    expect(got).toEqual(['locked', 'dart 20', 'dartsRemoved']);
+  }, 60000);
+  it('a zoom adds, loses and removes nothing', async () => {
+    const { got, core, show } = setup();
+    await show(draw(0.9, [])); await show(draw(0.9, [A]));
+    core.cameraMoving(true); await show(draw(1, [A], 230)); await show(draw(1.2, [A, B], 230));
+    expect(got).toEqual(['locked', 'dart 20']);
+    core.cameraMoving(false); await show(draw(1.25, [A], 236));
+    expect(got).toEqual(['locked', 'dart 20', 'locked']);
+    await show(draw(1.25, [A, B], 236)); await show(draw(1.25, [], 236));
+    expect(got).toEqual(['locked', 'dart 20', 'locked', 'dart ' + scoreAt(...B).segment, 'dartsRemoved']);
+  }, 60000);
 });

@@ -1,5 +1,5 @@
 // A phone whose camera shows a recorded turn of real darts plays online: darts score by themselves and pulling them passes the turn.
-// CLIP is an .mjpeg file. WANT is the expected darts, such as "T20 5 1".
+// CLIP is an .mjpeg file at 30 fps, because Chrome plays it at that speed whatever it was made at. WANT is the expected darts, such as "T20 5 1".
 import { chromium, devices } from "playwright";
 const base = process.env.APP_URL ?? "http://localhost:5173/", tag = Date.now().toString(36).slice(-5), shots = process.env.SHOTS;
 const phone = async (n, args) => {
@@ -11,7 +11,7 @@ const phone = async (n, args) => {
   await p.getByRole("heading", { name: "Play" }).waitFor(); p.tap_ = (t) => p.getByRole("button", { name: t, exact: true }).click(); p.end = () => browser.close(); return p;
 };
 const [a, b] = await Promise.all([phone("cam", ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${process.env.CLIP}`]), phone("opp", [])]);
-let got = "", tips = new Set(), ok = false;
+let said = "", got = "", tips = new Set(), ok = false;
 try {
   await a.goto(base + "#/new"); await a.tap_("Create game"); const code = await a.locator(".code").innerText();
   await b.goto(base + "#/join/" + code); await a.tap_("Start game"); await a.tap_("Turn on the camera");
@@ -21,6 +21,7 @@ try {
   const t0 = Date.now();
   while (Date.now() - t0 < 45000) {
     const tip = await a.locator(".tip").textContent({ timeout: 100 }).catch(() => ""); if (tip && !tips.has(tip)) { tips.add(tip); console.log(((Date.now() - t0) / 1000).toFixed(1) + "s", tip); }
+    if (!said && await a.locator(".warn").isVisible()) { said = await a.locator(".warn").innerText(); console.log(((Date.now() - t0) / 1000).toFixed(1) + "s", said.replace(/\n/g, " / ")); if (shots) await a.screenshot({ path: `${shots}/pull.png` }); }
     const now = (await b.locator(".darts button").allInnerTexts()).join(" ").replace(/\s*check/g, " check").replace(/\s+/g, " ");
     if (now && now !== got) { got = now; console.log(((Date.now() - t0) / 1000).toFixed(1) + "s opponent sees:", got); if (shots) await a.screenshot({ path: `${shots}/cam.png` }); }
     if (await b.getByRole("button", { name: "Treble" }).isVisible()) { ok = true; break; }
