@@ -21,7 +21,7 @@ try {
   const t0 = Date.now();
   while (Date.now() - t0 < 45000) {
     const tip = await a.locator(".tip").textContent({ timeout: 100 }).catch(() => ""); if (tip && !tips.has(tip)) { tips.add(tip); console.log(((Date.now() - t0) / 1000).toFixed(1) + "s", tip); }
-    const now = (await b.locator(".darts button").allInnerTexts()).join(" ").replace(/\n/g, " ");
+    const now = (await b.locator(".darts button").allInnerTexts()).join(" ").replace(/\s*check/g, " check").replace(/\s+/g, " ");
     if (now && now !== got) { got = now; console.log(((Date.now() - t0) / 1000).toFixed(1) + "s opponent sees:", got); if (shots) await a.screenshot({ path: `${shots}/cam.png` }); }
     if (await b.getByRole("button", { name: "Treble" }).isVisible()) { ok = true; break; }
     await a.waitForTimeout(150);
