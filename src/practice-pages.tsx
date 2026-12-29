@@ -26,7 +26,7 @@ export function PracticeHome({ me }: { me: string }) {
       <button class="btn slim main" onClick={() => { unlockVoice(); go("/practice/play"); }}>Carry on</button></div>}
     <Choice label="Practise" value={c.kind} options={[["game", "Full game"], ["finish", "Finishes"]]} onPick={(kind) => set({ ...c, kind })} />
     {c.kind === "game" ? <>
-      <Choice label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(n) => set({ ...c, start: n })} />
+      <Choice big label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(n) => set({ ...c, start: n })} />
       <div class="stack"><Choice label="Against" value={c.against} options={[["none", "Nobody"], ["best", "My best leg"], ["sides", "Both sides"]]} onPick={(a) => set({ ...c, against: a })} />
         <p class="dim small">{c.against === "none" ? "Just you, counting down to zero." : c.against === "sides" ? "You throw for both sides, one turn each."
           : best ? `Your best ${c.start} took ${best.darts} darts. It plays again, dart for dart, and you try to beat it.` : `Finish a ${c.start} ${c.doubleOut ? "on a double" : "on anything"} first. Then you can play against it here.`}</p></div>
@@ -66,7 +66,7 @@ export function PracticeGame({ me }: { me: string }) {
   }} />;
 
   const x = summary(saved, me), sides = saved.setup.against === "sides" && !finish;
-  return <div class="page"><div><h1>{finish ? `You hit ${x.hits} of ${ROUNDS}` : sides ? `Side ${s.winner + 1} won` : saved.ghost ? (x.won ? "You beat your best leg" : "Your best leg won") : "Practice done"}</h1>
+  return <div class="page"><div class={`verdict ${saved.ghost && !x.won ? "theirs" : "mine"}`}><h1>{finish ? `You hit ${x.hits} of ${ROUNDS}` : sides ? `Side ${s.winner + 1} won` : saved.ghost ? (x.won ? "You beat your best leg" : "Your best leg won") : "Practice done"}</h1>
     <p class="dim">{describe(saved.setup)}{s.teams[1].length > 0 && `, legs ${s.legsWon[0]} to ${s.legsWon[1]}`}</p></div>
     {saved.record && <p class="card"><b>New best leg: {saved.record} darts.</b> Next time you can play against it.</p>}
     {!finish && <div class="statgrid">{box(avg(x.points, x.darts), "3-dart average")}{box(x.bestLeg || "–", "fewest darts in a leg")}{box(x.hiOut || "–", "highest finish")}

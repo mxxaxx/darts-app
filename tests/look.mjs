@@ -1,0 +1,55 @@
+// Takes pictures of every screen on iPhone sizes, with the server's answers faked, and checks that the game fits without scrolling.
+// Needs only `npm run dev`. SHOTS=folder saves the pictures.
+import { chromium, devices } from "playwright";
+import assert from "node:assert/strict";
+import { apply, newGame } from "../supabase/functions/game/engine.ts";
+const base = process.env.APP_URL ?? "http://localhost:5173/", shots = process.env.SHOTS, only = process.env.ONLY?.split(",");
+const me = "11111111-1111-4111-8111-111111111111", bo = "22222222-2222-4222-8222-222222222222";
+const names = { [me]: "malik", [bo]: "big_trebles_99" };
+const exp = Math.floor(Date.now() / 1000) + 36000, b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
+const user = { id: me, aud: "authenticated", role: "authenticated", email: "me@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
+const session = { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: me, exp, role: "authenticated" })}.x`, refresh_token: "r", token_type: "bearer", expires_in: 36000, expires_at: exp, user };
+const cfg = { start: 501, doubleOut: true, legsToWin: 2, teamSize: 1 };
+const play = (turns, extra = {}, teams = [[me], [bo]]) => {
+  let s = newGame({ ...cfg, ...extra }, teams);
+  for (const t of turns) for (const d of t) { const p = s.turns.at(-1).p; s = apply(s, p, d === "end" ? { type: "endTurn" } : { type: "dart", s: d[0], m: d[1], src: "m" }).state; }
+  return s;
+};
+const T = [20, 3], big = [T, T, T, "end"], ton = [T, [20, 1], [20, 1], "end"];
+const row = (s, x = {}) => ({ id: "g1", code: "K7PQX", host: me, cfg: s?.cfg ?? cfg, video: false, status: "active", teams: s?.teams ?? [[me], [bo]], players: [me, bo], invited: [], state: s, version: 3, rematch: null, updated_at: new Date().toISOString(), ...x });
+const rank = [bo, me, "3", "4"].map((id, i) => ({ id, username: names[id] ?? ["", "", "oche_ann", "tom"][i], games: 20 - i * 3, wins: 14 - i * 3, avg3: 61.4 - i * 7, t180: 4 - i, t140: 9, t100: 31, hi_out: 121, best_leg: 18, rating: 1214 - i * 27 }));
+const scenes = {
+  signin: { hash: "", out: true }, home: { hash: "", games: [row(play([big])), row(null, { id: "g2", host: bo, players: [bo], status: "lobby" })] }, new: { hash: "#/new" }, friends: { hash: "#/friends" }, rankings: { hash: "#/rankings" }, me: { hash: "#/me" },
+  practice: { hash: "#/practice" }, lobby: { hash: "#/game/g1", games: [row(null, { status: "lobby", teams: [[me], []], players: [me] })] },
+  start: { hash: "#/game/g1", games: [row(play([]))], quick: true },
+  mine: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3]]]))] }, theirs: { hash: "#/game/g1", games: [row(play([ton, [T, [5, 1]]]))] },
+  finish: { hash: "#/game/g1", games: [row(play([big, ton, big, ton, [[7, 3]]]))] }, over: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3], [7, 1], [25, 2]]]))] },
+  bust: { hash: "#/game/g1", games: [row(play([[[1, 1], "end"], [T, T]], { start: 101 }))] }, single: { hash: "#/game/g1", games: [row(play([ton, [[1, 1], "end"], [[1, 1], [1, 1], [11, 1], "end"], [[1, 1], "end"]], { start: 121 }))] },
+  camera: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3]]]))], act: async (p) => { await p.getByText("Turn on the camera").click(); await p.waitForTimeout(1500); } },
+  max: { hash: "#/game/g1", games: [row(play([ton, ton, [T, T]]))], quick: true, act: (p) => p.evaluate(() => 0).then(async () => { await p.getByRole("button", { name: "Treble" }).click(); await p.locator(".pad").getByRole("button", { name: "20", exact: true }).click(); await p.waitForTimeout(600); }) },
+  won: { hash: "#/game/g1", games: [row(play([[T, [1, 1], [20, 2], "end"]], { start: 101, legsToWin: 1 }))] }, lost: { hash: "#/game/g1", games: [row(play([[[1, 1], "end"], [T, [1, 1], [20, 2], "end"]], { start: 101, legsToWin: 1 }))] },
+};
+const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
+const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+const bad = [];
+const jobs = Object.entries(scenes).filter(([n]) => !only || only.includes(n)).flatMap(([n, c]) => [["", {}], ["-small", { viewport: { width: 375, height: 553 } }]].filter(([tag]) => !tag || c.hash.includes("game")).map(([tag, size]) => ({ n, c, tag, size })));
+const work = async ({ n, c, tag, size }) => {
+  const ctx = await browser.newContext({ ...phone, ...size, permissions: ["camera"] }), p = await ctx.newPage(); p.setDefaultTimeout(8000);
+  p.on("pageerror", (e) => bad.push(`${n}: ${e.message}`));
+  if (!c.out) await ctx.addInitScript((s) => { localStorage.setItem("sb-127-auth-token", s); localStorage.setItem("sb-wgiyjgiulywtahjmrzpu-auth-token", s); }, JSON.stringify(session));
+  await ctx.route(/127\.0\.0\.1:54321|supabase\.co/, (r) => {
+    const u = r.request().url(), one = u.includes("id=eq."), games = c.games ?? [];
+    const json = u.includes("/profiles") ? (one ? [{ id: me, username: "malik", rating: 1187, best_rating: 1203, rated_games: 14 }] : Object.entries(names).map(([id, username]) => ({ id, username, rating: id === me ? 1187 : 1064 }))) : u.includes("/user") ? user : u.includes("game_ratings") ? [{ user_id: me, rating_before: 1171, rating_after: 1187 }, { user_id: bo, rating_before: 1080, rating_after: 1064 }]
+      : u.includes("/game_results") ? [16, 9, -12, 21, -8, 14].map((d) => ({ rating_before: 1171, rating_after: 1171 + d })) : u.includes("leaderboard") ? rank
+      : u.includes("/friendships") ? [{ requester: me, addressee: bo, accepted: true }, { requester: "3", addressee: me, accepted: false }] : u.includes("/games") ? (one ? games.slice(0, 1) : games) : [];
+    return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "*", "content-range": "0-0/1" }, json });
+  });
+  await p.goto(base + c.hash); await p.waitForTimeout(c.quick ? 900 : 1500); if (c.quick && c.act) await p.mouse.click(5, 5);
+  try { await c.act?.(p); } catch (e) { bad.push(`${n}${tag}: ${e.message.split("\n")[0]}`); }
+  if (shots) await p.screenshot({ path: `${shots}/${n}${tag}.png` });
+  const over = await p.evaluate(() => { const g = document.querySelector(".game"); return { side: document.documentElement.scrollWidth > innerWidth, down: !!g && (g.scrollHeight > innerHeight + 1 || [...g.querySelectorAll(".n, .btn, .pad button, .who")].some((e) => { const b = e.getBoundingClientRect(); return b.bottom > innerHeight + 1 || b.right > innerWidth + 1; })), over: (() => { const a = g?.querySelector(":scope > .pad .wide"), b = a && [...g.children].at(-1); return !!a && b.getBoundingClientRect().top < a.getBoundingClientRect().bottom + 3; })(), clip: [...document.querySelectorAll(".game .n")].some((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1; }) }; });
+  if (over.side || over.down || over.clip || over.over) bad.push(`${n}${tag} does not fit: ${JSON.stringify(over)}`);
+  await ctx.close();
+};
+await Promise.all(Array.from({ length: 4 }, async () => { while (jobs.length) await work(jobs.shift()); }));
+await browser.close(); assert.deepEqual(bad, []); console.log("look ok");
