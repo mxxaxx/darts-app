@@ -2,11 +2,15 @@
 /** All vision runs here, off the page's main thread. */
 import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
-import modelUrl from './assets/dart-tips.onnx?url';
+import pairUrl from './assets/dart-tips.onnx?url';
+import oneUrl from './assets/dart-seen.onnx?url';
 import { ScorerCore, TRACK } from './scorer.ts';
 import { FLAT } from './tipNet.ts';
 
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
+/** How long this phone takes: per camera frame, and per network run. */
+const spent: number[] = [], frames: number[] = [];
+const middle = (a: number[]) => Math.round([...a].sort((p, q) => p - q)[a.length >> 1] ?? 0);
 let core: ScorerCore | null = null;
 let small: OffscreenCanvas, big: OffscreenCanvas;
 
@@ -22,12 +26,16 @@ async function init() {
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = { wasm: new URL(wasmUrl, self.location.href).href };
   small = new OffscreenCanvas(1, 1); big = new OffscreenCanvas(1, 1);
-  const session = await ort.InferenceSession.create(new URL(modelUrl, self.location.href).href, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-  const run = async (x: Float32Array) => {
-    const r = await session.run({ pair: new ort.Tensor('float32', x, [1, 6, FLAT, FLAT]) });
-    return r.tips.data as Float32Array;
+  const load = async (url: string, input: string, ch: number) => {
+    const s = await ort.InferenceSession.create(new URL(url, self.location.href).href, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    return async (x: Float32Array) => {
+      const t = performance.now(), r = await s.run({ [input]: new ort.Tensor('float32', x, [1, ch, FLAT, FLAT]) });
+      spent.push(performance.now() - t);
+      return r.tips.data as Float32Array;
+    };
   };
-  core = new ScorerCore(run, (event, value) => post({ event, value }));
+  const [pair, one] = await Promise.all([load(pairUrl, 'pair', 6), load(oneUrl, 'image', 3)]);
+  core = new ScorerCore(pair, (event, value) => post({ event, value }), one);
   post({ ready: true });
 }
 
@@ -42,7 +50,10 @@ self.onmessage = async (e: MessageEvent) => {
   try {
     if (core) {
       const f = Math.min(1, TRACK / Math.max(bmp.width, bmp.height));
+      const t = performance.now(), runs = spent.length;
       await core.frame(pixels(small, bmp, Math.round(bmp.width * f), Math.round(bmp.height * f)), bmp, () => pixels(big, bmp, bmp.width, bmp.height));
+      if (spent.length === runs) frames.push(performance.now() - t);
+      if (spent.length >= 12 && frames.length >= 12) { post({ event: 'speed', value: { frame: middle(frames), network: middle(spent) } }); spent.length = frames.length = 0; }
     }
   } catch (err) { console.warn('dart-scorer', err); } finally { bmp.close(); post({ done: true }); }
 };

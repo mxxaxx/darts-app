@@ -9,6 +9,8 @@ Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Wo
     s.on('boardStatus', (v) => {});    // 'searching' | 'locked' | 'lost'
     s.on('lighting', (v) => {});       // { ok, reason? }
     s.on('framing', (v) => {});        // { ok, hint? }
+    s.on('count', (v) => {});          // { seen, sure }: darts in the board now, a hint only (about 9 in 10 right above sure 0.6)
+    s.on('speed', (v) => {});          // { frame, network } in ms
     await s.start();                   // rejects if the browser cannot run it
     s.setIdle(true);                  // while somebody else throws: looks about 7 times less often
     s.expectMore();                   // the player removed a false dart, so one more can come
@@ -19,11 +21,12 @@ Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Wo
 ## How it works
 1. `boardFinder.ts` finds the board in any frame (wires meet at the bull, ring colours, then an exact fit on every wire). It measures this board's own ring widths and follows the board when the phone moves.
 2. `tipNet.ts` flattens the picture to a straight-on view and compares the board before and after a throw with a small network (`assets/dart-tips.onnx`, 3.6 MB).
-3. `scorer.ts` decides when the picture is settled, which darts are new, and when the darts were pulled.
+3. `boardMesh.ts` lines every picture up, and `vote.ts` adds up three opinions: that network, a second one that looks at a single picture (`dart-seen.onnx`), and `irregular.ts`, plain vision without a network.
+4. `scorer.ts` decides when the picture is settled, which darts are new, and when the darts were pulled.
 
 ## Setup
 Needs `npm i onnxruntime-web@1.31.1` (MIT). Vite bundles the worker, the model and the wasm file by itself; nothing to serve separately.
 
 ## Licences
-- `dart-tips.onnx` was trained for this app on the DeepDarts dataset by McNally, Walters, Vats, Wong and McPhee, licensed CC BY 4.0 (https://ieee-dataport.org/open-access/deepdarts-dataset). Paid use is allowed with credit, so show that credit in the app's About page.
+- `dart-tips.onnx` and `dart-seen.onnx` were trained for this app on the DeepDarts dataset by McNally, Walters, Vats, Wong and McPhee, licensed CC BY 4.0 (https://ieee-dataport.org/open-access/deepdarts-dataset). Paid use is allowed with credit, so show that credit in the app's About page.
 - onnxruntime-web: MIT.

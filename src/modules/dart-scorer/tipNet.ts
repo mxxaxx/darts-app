@@ -83,6 +83,16 @@ export function changedAway(before: Flat, after: Flat, darts: { x: number; y: nu
   return t ? c / t : 0;
 }
 
+/** The new picture, but with the old one kept wherever a point of `keep` is nearer than every point of `take`. */
+export function patched(before: Flat, after: Flat, take: { x: number; y: number }[], keep: { x: number; y: number }[]): Flat {
+  const old = matchExposure(before, after), o = after.slice(), n = FLAT * FLAT;
+  for (let y = 0, i = 0; y < FLAT; y++) for (let x = 0; x < FLAT; x++, i++) {
+    const X = (x - FLAT / 2) * MM, Y = (y - FLAT / 2) * MM, d = (l: { x: number; y: number }[]) => Math.min(...l.map((p) => (p.x - X) ** 2 + (p.y - Y) ** 2));
+    if (d(keep) < d(take)) { o[i] = old[i]; o[n + i] = old[n + i]; o[2 * n + i] = old[2 * n + i]; }
+  }
+  return o;
+}
+
 /** How crisp the flattened board is: fine detail relative to coarse detail, so light level does not matter. */
 export function sharpness(f: Flat): number {
   const n = FLAT * FLAT; let fine = 0, coarse = 0;
