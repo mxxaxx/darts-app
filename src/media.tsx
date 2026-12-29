@@ -140,7 +140,7 @@ export function MediaView({ m, my, big, wanted }: { m: Media; my: boolean; big: 
   return <>
     <div class={show ? "media big" : "media off"}><video ref={m.mine} muted playsInline autoplay />{show && m.tip && <div class={`tip ${m.tipBad ? "bad" : ""}`} aria-live="polite">{m.tip}</div>}</div>
     {m.theirs && <div class="media big"><video ref={far} muted playsInline autoplay /></div>}
-    {!m.camOn && wanted && <Act class="btn wide" onAct={m.openCam}>{m.camError ? "Try the camera again" : "Turn on the camera"}</Act>}
+    {!m.camOn && wanted && <Act class="btn slim wide" onAct={m.openCam}>{m.camError ? "Try the camera again" : "Turn on the camera"}</Act>}
     {m.camError && <p class="err small">{m.camError}</p>}
   </>;
 }

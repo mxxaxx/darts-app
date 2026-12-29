@@ -67,14 +67,15 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .note { min-height: 24px; text-align: center; font-size: 15px; color: var(--dim); } .note b { color: var(--green-hi); } .note.bust b { color: #ff8d7e; }
 .pad { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 6px; }
 .pad .nums { display: grid; grid-template-columns: repeat(5, 1fr); grid-auto-rows: 1fr; gap: 6px; }
-.pad .nums button, .pad .wide button { background: var(--panel2); border-radius: 9px; font: 700 23px/1 var(--num); min-height: 40px; }
+.pad .nums button, .pad .wide button { background: var(--panel2); border-radius: 9px; font: 700 23px/1 var(--num); min-height: 34px; }
 .pad .nums button:active, .pad .wide button:active { background: var(--sisal); color: var(--bg); }
-.pad .wide { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; } .pad .wide button { min-height: 48px; font-size: 19px; }
+.pad .wide { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; } .pad .wide button { min-height: 44px; font-size: 19px; }
 .pad.d2 .nums button { background: #5b2620; } .pad.d3 .nums button { background: #1b4d34; }
 .wait { flex: 1; display: grid; place-items: center; text-align: center; padding: 20px; min-height: 0; }
 .media { position: relative; border-radius: 12px; overflow: hidden; background: #000; flex: 0 0 auto; height: 24dvh; } .media.big { flex: 1; height: auto; min-height: 0; }
 .media.off { position: fixed; width: 2px; height: 2px; opacity: .01; pointer-events: none; top: 0; left: 0; }
 .media video, .media canvas { width: 100%; height: 100%; object-fit: cover; display: block; }
+.media.own video { object-fit: contain; }
 .media .tip { position: absolute; left: 8px; right: 8px; bottom: 8px; background: rgb(20 22 15 / .85); border-radius: 8px; padding: 8px 10px; font-size: 14px; font-weight: 600; text-align: center; } .media .tip.bad { background: var(--amber); color: var(--bg); }
 .shade { position: fixed; inset: 0; background: rgb(0 0 0 / .65); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--panel); width: 100%; max-width: 480px; border-radius: 18px 18px 0 0; padding: 20px 18px calc(env(safe-area-inset-bottom) + 20px); max-height: 88dvh; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
