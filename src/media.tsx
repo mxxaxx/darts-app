@@ -7,7 +7,7 @@ import { db, type Game } from "./api";
 import { attachVideo, createBoardVideo, supabaseSignal, type BoardVideo, type PeerStatus } from "./modules/board-video/index.ts";
 import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
-import type { LiveGame } from "./useGame";
+import type { Play } from "./useGame";
 
 // The scorer is the one big part, so it loads only when somebody turns the camera on.
 interface Scorer {
@@ -27,8 +27,9 @@ const caller = createVoiceCaller({
 /** iPhone only allows sound after a tap, so this must run first in a tap handler. */
 export const unlockVoice = () => { if (pref("voice")) void caller.unlock(); };
 
+export const announce = (e: CallerEvent) => caller.announce(e);
+
 export interface Media {
-  announce: (e: CallerEvent) => void;
   settings: ComponentChildren;
   camOn: boolean;
   camError: string;
@@ -42,7 +43,7 @@ export interface Media {
   videoNote: string;
 }
 
-export function useMedia(row: Game, s: GameState, me: string, live: LiveGame): Media {
+export function useMedia(row: Game, s: GameState, me: string, live: Play): Media {
   const mine = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [camError, setErr] = useState("");
@@ -120,7 +121,6 @@ export function useMedia(row: Game, s: GameState, me: string, live: LiveGame): M
   const scoring = !!stream && score && canScore;
   const tip = !scoring ? "" : light || frame || (board === "locked" ? "Board found. Throw when ready" : board === "lost" ? "Lost the board. Point the phone back at it" : "Looking for the board");
   return {
-    announce: caller.announce,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,
     videoNote: !row.video || cur.p === me ? "" : peers[cur.p] === "unavailable" ? "Video cannot connect. Scores still update" : peers[cur.p] === "connected" ? "Their camera is off" : "Connecting video…",
