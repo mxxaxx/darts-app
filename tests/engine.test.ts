@@ -85,7 +85,8 @@ describe("fair corrections", () => {
     let g = run(g1(), "a", D(20), miss, miss, end, p);
     expect(g.left[0]).toBe(481);
     expect(() => apply(g, "a", { type: "respond", accept: true })).toThrow();
-    expect(() => apply(g, "b", T20)).toThrow();
+    // the turn cannot pass until it is answered, but a dart in the air still counts
+    expect(() => apply(g, "b", end)).toThrow();
     expect(run(g, "b", { type: "respond", accept: false }).left[0]).toBe(481);
     expect(run(g, "a", { type: "respond", accept: false }).proposal).toBeNull();
     g = run(g, "b", { type: "respond", accept: true });
@@ -117,6 +118,15 @@ describe("fair corrections", () => {
     const r = apply(g, "a", { type: "respond", accept: true });
     expect(r.state.winner).toBe(0);
     expect(r.leg?.turns).toHaveLength(1);
+  });
+  it("a dart that lands while a correction is open still counts", () => {
+    let g = run(g1({ start: 101 }), "a", T20, D(1), D(1), end);
+    g = run(g, "a", { type: "propose", turn: 0, i: 0, s: 5, m: 1 });
+    g = run(g, "b", D(19));
+    expect(() => apply(g, "b", end)).toThrow(/correction/);
+    g = run(g, "b", { type: "respond", accept: true });
+    expect(g.left).toEqual([94, 82]);
+    expect(g.turns.at(-1)!.darts).toHaveLength(1);
   });
   it("resigning gives the other team the game", () => {
     expect(run(g1(), "a", { type: "resign" }).winner).toBe(1);

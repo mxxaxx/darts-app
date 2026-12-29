@@ -121,7 +121,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       {camera ? <button class="link" onClick={() => setByHand(true)}>Tap in scores by hand</button> : byHand && media.scoring && sel === null && <button class="link" onClick={() => setByHand(false)}>Back to camera scoring</button>}
       {camera ? null : !s.turnOver || sel !== null ? <Pad onDart={dart} mult={mult} setMult={setMult} /> : <div class="wait"><p class="dim">Tap a dart above if it is wrong.</p></div>}
       {sel === null && <button class={`btn wide ${s.turnOver ? "main" : ""}`} disabled={!!p} onClick={() => live.send({ type: "endTurn" })}>{finish && s.turnOver ? "Darts out, next finish" : cur.out ? "Finish leg" : s.turnOver ? solo && !s.teams[1].length ? "Darts out, next turn" : "Darts out, next player" : cur.darts.length ? "End turn, rest missed" : "All three missed"}</button>}
-    </> : media.theirs ? null : <div class="wait"><p class="dim">{nameOf(cur.p)} is throwing{media.videoNote && <><br />{media.videoNote}</>}</p></div>}
+    </> : media.watching ? null : <div class="wait"><p class="dim">{nameOf(cur.p)} is throwing{media.videoNote && <><br />{media.videoNote}</>}</p></div>}
 
     {p && was && <Sheet label="Score correction"><h1>Score correction</h1>
       <p>{p.by === me ? "You ask" : `${nameOf(p.by)} asks`} to change a dart by {s.turns[p.turn].p === me ? "you" : nameOf(s.turns[p.turn].p)} from <b>{label(was.s, was.m)}</b> to <b>{label(p.s, p.m)}</b>.</p>

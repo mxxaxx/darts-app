@@ -10,6 +10,8 @@ Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Wo
     s.on('lighting', (v) => {});       // { ok, reason? }
     s.on('framing', (v) => {});        // { ok, hint? }
     await s.start();                   // rejects if the browser cannot run it
+    s.setIdle(true);                  // while somebody else throws: looks about 7 times less often
+    s.expectMore();                   // the player removed a false dart, so one more can come
     s.resetTurn();                     // when the player's own turn begins
 
 `x` and `y` are the landing point in millimetres from the bull (x right, y down), for drawing the dart.

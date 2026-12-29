@@ -5,6 +5,10 @@ const url = import.meta.env.VITE_SUPABASE_URL as string;
 const key = import.meta.env.VITE_SUPABASE_KEY as string;
 export const db = createClient(url, key, { auth: { flowType: "pkce" } });
 
+let opened = 0;
+/** Live changes to a table. Each gets its own name: asking for a name that is still closing gives back the dying channel. */
+export const liveChannel = (name: string) => db.channel(`${name}:${++opened}`);
+
 export interface Game {
   id: string; code: string; host: string; cfg: Config; video: boolean;
   status: "lobby" | "active" | "finished" | "abandoned";
@@ -23,7 +27,10 @@ export class Refused extends Error {}
 
 async function call(fn: string, body: unknown) {
   // Run next to the database: each request reads and writes it a few times.
-  const { data, error } = await db.functions.invoke(fn, { body: body as Record<string, unknown>, headers: { "x-region": "eu-central-1" } });
+  const { data, error } = await db.functions.invoke(fn, { body: body as Record<string, unknown>, headers: { "x-region": "eu-central-1" },
+    // A phone that changes networks can leave a request hanging for a minute. Darts carry an id, so sending one again cannot count it twice.
+    timeout: 10_000,
+  });
   if (error) throw new Error("Could not reach the server. Check your connection");
   if (data.error) throw data.rule || fn === "signup" ? new Refused(data.error) : new Error(data.error);
   return data;
