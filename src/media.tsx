@@ -8,6 +8,7 @@ import { attachVideo, createBoardVideo, supabaseSignal, type BoardVideo, type Pe
 import type { DartScorer } from "./modules/dart-scorer/index.ts";
 import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
+import { mismatch, usePull, type Pull, type Seen } from "./pull";
 import type { Play } from "./useGame";
 import { createZoomer, SIZE, type Zoomer } from "./zoom";
 
@@ -40,6 +41,10 @@ export interface Media {
   /** Whether the thrower's picture is really arriving. */
   watching: boolean;
   scoring: boolean;
+  /** Set while a pulled turn counts down to the next player. */
+  pull: Pull | null;
+  /** Why the score and the darts in the board disagree, if they do. */
+  wrong: string;
   zoom: number;
   zoomer: Zoomer | null;
   /** Zooms so that the board fills the picture. Missing until the board is found. */
@@ -48,7 +53,7 @@ export interface Media {
   videoNote: string;
 }
 
-export function useMedia(row: Game, s: GameState, me: string, live: Play): Media {
+export function useMedia(row: Game, s: GameState, me: string, live: Play, held = false): Media {
   const mine = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [camError, setErr] = useState("");
@@ -58,8 +63,12 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
   const scorer = useRef<DartScorer | null>(null), video = useRef<BoardVideo | null>(null);
   const cur = currentTurn(s), turnKey = `${s.leg}.${s.turns.length}`;
   const now = useRef(s); now.current = s;
+  const count = useRef<Seen | null>(null);
+  const { pull, pulled, thrown } = usePull(s, me, live, held);
+  const [seen, setSeen] = useState<Seen | null>(null);
+  count.current = seen;
   const cam = useRef(stream); cam.current = stream;
-  const gone = useRef(false), pulled = useRef("");
+  const gone = useRef(false);
   const [zoomer, setZoomer] = useState<Zoomer | null>(null), [zoom, setZoom] = useState(1), [zooming, setZooming] = useState(false), [place, setPlace] = useState<{ x: number; y: number; r: number } | null>(null);
   // From the start of a zoom until the board is found again, a change in the picture is not a dart.
   const moving = useRef(false), unsettled = useRef(false);
@@ -126,15 +135,13 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
       sc.on("lighting", (v) => setLight(v.ok ? "" : v.reason ?? "The light is too poor to score"));
       sc.on("framing", (v) => setFrame(v.ok ? "" : v.hint ?? "Move the phone to fit the whole board"));
       sc.on("dart", (d) => {
-        if (myTurn() && !now.current.turnOver) live.send({ type: "dart", s: d.multiplier ? d.segment : 0, m: d.segment ? d.multiplier : 0, src: "c", conf: d.confidence });
+        if (!myTurn()) return;
+        thrown();
+        if (!now.current.turnOver) live.send({ type: "dart", s: d.multiplier ? d.segment : 0, m: d.segment ? d.multiplier : 0, src: "c", conf: d.confidence });
       });
-      // Pulling the darts passes the turn. A finished leg waits for a tap, because it cannot be undone.
-      sc.on("dartsRemoved", () => {
-        const g = now.current;
-        if (!myTurn() || !g.turnOver || currentTurn(g).out) return;
-        // A correction has to be answered before the turn can pass.
-        if (g.proposal) pulled.current = `${g.leg}.${g.turns.length}`; else live.send({ type: "endTurn" });
-      });
+      // The count drops to nothing as the darts come out, so compare with the last one before that.
+      sc.on("count", (v) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); });
+      sc.on("dartsRemoved", () => { if (myTurn()) pulled(mismatch(now.current, count.current)); setSeen(null); });
       sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
     }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
     return () => { off = true; scorer.current?.stop(); scorer.current = null; unsettled.current = false; setPlace(null); setBoard("loading"); setLight(""); setFrame(""); };
@@ -142,14 +149,10 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
   useEffect(() => {
     if (cur.p === me) scorer.current?.resetTurn();
     scorer.current?.setIdle(cur.p !== me);
+    setSeen(null);
   }, [turnKey]);
   // Something that was not a dart does not use up one of the three.
   useEffect(() => { if (cur.p === me && cur.removed?.length) scorer.current?.expectMore(); }, [turnKey, cur.removed?.length]);
-  useEffect(() => {
-    if (s.proposal || pulled.current !== turnKey) return;
-    pulled.current = "";
-    if (cur.p === me && s.turnOver && !cur.out) live.send({ type: "endTurn" });
-  }, [s.proposal]);
 
   // Live video, over a private channel that only this game's players can join
   useEffect(() => {
@@ -195,6 +198,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play): Media
     else zoomer.set(zoom * grow);
   } : undefined;
   return {
+    pull, wrong: scoring && cur.p === me ? mismatch(s, seen) : "",
     zoom, zoomer, fit,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,

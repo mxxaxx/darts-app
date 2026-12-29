@@ -88,3 +88,4 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .zoom { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; }
 .zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(20 22 15 / .8); font: 700 19px/1 var(--num); padding: 0 12px; }
 .zoom .fit { margin-left: auto; font-size: 16px; }
+.warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--amber); color: var(--bg); font-size: 14px; font-weight: 600; } .warn .btn { color: var(--sisal); flex: none; }
