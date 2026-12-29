@@ -53,6 +53,7 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; font-size: 14px; color: var(--dim); }
 .bar button { min-height: 44px; padding: 0 8px; color: var(--sisal); font-weight: 600; }
 .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.scores.one { grid-template-columns: 1fr; }
 .score { background: var(--panel); border-radius: 12px; padding: 10px 12px; border-bottom: 4px solid transparent; min-width: 0; }
 .score.on { background: var(--sisal); color: var(--bg); border-color: var(--red); }
 .score .who { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

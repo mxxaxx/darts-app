@@ -4,8 +4,10 @@ import type { CallerEvent } from "./modules/voice-caller/index.ts";
 
 export function diff(a: GameState | null, b: GameState | null): CallerEvent[] {
   if (!a || !b || a === b) return [];
-  if (b.winner !== null) return a.winner === null && !b.resigned ? [{ type: "win" }] : [];
-  if (a.leg !== b.leg) return [{ type: "win" }];
+  if (b.winner !== null || a.leg !== b.leg) {
+    const won = (g: GameState) => g.legsWon[0] + g.legsWon[1];
+    return won(b) > won(a) ? [{ type: "win" }] : [];
+  }
   const out: CallerEvent[] = [];
   const k = a.turns.length - 1;
   const was = currentTurn(a), now = b.turns[k];
@@ -26,7 +28,7 @@ export function diff(a: GameState | null, b: GameState | null): CallerEvent[] {
   if (now.bust && !was.bust) out.push({ type: "bust" });
   if (b.turns.length > a.turns.length && !now.bust) {
     // "You require" is said to the player who throws next.
-    out.push({ type: "turn", total: now.pts, ...(b.cfg.doubleOut ? { remaining: b.left[1 - now.t] } : {}) });
+    out.push({ type: "turn", total: now.pts, ...(b.cfg.doubleOut ? { remaining: b.left[currentTurn(b).t] } : {}) });
   }
   return out;
 }

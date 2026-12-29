@@ -47,6 +47,7 @@ export function Home({ me }: { me: string }) {
       <Act class="btn slim" onAct={async () => { await gameOp({ op: "decline", id: g.id }); load(); }}>No</Act>
       <button class="btn slim main" onClick={() => { unlockVoice(); go(`/join/${g.code}`); }}>Join</button></div>)}</div>}
     <button class="btn main wide" onClick={() => go("/new")}>New game</button>
+    <button class="btn wide" onClick={() => go("/practice")}>Practice alone</button>
     <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) go(`/join/${code.trim().toUpperCase()}`); }}>
       <input class="field" placeholder="Game code" aria-label="Game code" maxLength={5} autocapitalize="characters" autocomplete="off" value={code} onInput={(e) => setCode(e.currentTarget.value)} />
       <button class="btn">Join</button></form>

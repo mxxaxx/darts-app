@@ -21,10 +21,12 @@ export interface Turn {
   out?: boolean;
 }
 export interface Config {
-  start: 101 | 301 | 501;
+  start: number; // 101, 301 or 501 online; finish practice starts anywhere
   doubleOut: boolean;
   legsToWin: number;
   teamSize: 1 | 2;
+  /** Practice on one phone: nobody else has to agree to a correction. The server never sets this. */
+  solo?: boolean;
 }
 export interface PlayerStats {
   darts: number;
@@ -92,6 +94,8 @@ export function label(s: Seg, m: number): string {
 }
 
 export function throwerAt(teams: GameState["teams"], leg: number, turn: number): { p: string; t: 0 | 1 } {
+  // Practising alone leaves the second team empty.
+  if (!teams[1].length) return { t: 0, p: teams[0][turn % teams[0].length] };
   const t = ((leg - 1 + turn) % 2) as 0 | 1;
   const team = teams[t];
   return { t, p: team[Math.floor(turn / 2) % team.length] };
@@ -204,6 +208,13 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
     const turns = finishLeg(g);
     return { state: g, leg: { no, winner: turns[turns.length - 1].t, turns } };
   };
+  const correct = (p: { turn: number; i: number; s: Seg; m: number }): Result => {
+    change(g.turns[p.turn].darts[p.i], p.s, p.m);
+    const open = g.turns.length - 1;
+    replay(g);
+    // The correction finished the leg on an earlier turn, and everyone who has a say agreed to it.
+    return g.turns.length - 1 < open ? close() : { state: g };
+  };
 
   switch (a.type) {
     case "dart": {
@@ -240,7 +251,7 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
         replay(g);
       }
       if (cur.out) {
-        if (cur.darts.some((d) => d.was) || cur.removed?.length) {
+        if (!g.cfg.solo && (cur.darts.some((d) => d.was) || cur.removed?.length)) {
           g.confirm = true;
           return { state: g };
         }
@@ -263,6 +274,7 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
       if (!t || a.turn >= g.turns.length - 1) fail("That turn cannot be changed this way");
       const d = t.darts[a.i] ?? fail("No such dart");
       if (d.s === a.s && d.m === a.m) fail("That is already the score");
+      if (g.cfg.solo) return correct(a);
       g.proposal = { by: user, team: team as 0 | 1, turn: a.turn, i: a.i, s: a.s, m: a.m };
       return { state: g };
     }
@@ -271,14 +283,7 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
       const withdraw = !a.accept && p.by === user;
       if (p.team === team && !withdraw) fail("The other team has to answer");
       g.proposal = null;
-      if (a.accept) {
-        change(g.turns[p.turn].darts[p.i], p.s, p.m);
-        const open = g.turns.length - 1;
-        replay(g);
-        // The correction finished the leg on an earlier turn, and both sides have agreed to it.
-        if (g.turns.length - 1 < open) return close();
-      }
-      return { state: g };
+      return a.accept ? correct(p) : { state: g };
     }
     case "resign": {
       g.winner = (1 - team) as 0 | 1;

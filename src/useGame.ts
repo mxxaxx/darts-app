@@ -105,6 +105,9 @@ export class LiveGame {
   }
 }
 
+/** What the game board needs from a game, whether it is online or practice on this phone. */
+export type Play = Pick<LiveGame, "row" | "offline" | "send" | "take">;
+
 export function useGame(id: string, me: string, onError: (m: string) => void) {
   const [, tick] = useState(0);
   const g = useMemo(() => new LiveGame(id, me, () => tick((n) => n + 1), onError), [id, me]);
