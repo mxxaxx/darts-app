@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, loadNames, nameOf, type Game } from "./api";
+import { has, unlockVoice } from "./media";
 import { Act, Choice, go, toast, Toggle } from "./ui";
 
 interface Friend { requester: string; addressee: string; accepted: boolean }
@@ -44,7 +45,7 @@ export function Home({ me }: { me: string }) {
     {asks.length > 0 && <div class="stack"><h2>Invites</h2>{asks.map((g) => <div class="card row" key={g.id}>
       <div class="grow"><b>{nameOf(g.host)}</b><div class="dim small">{describe(g.cfg)}</div></div>
       <Act class="btn slim" onAct={async () => { await gameOp({ op: "decline", id: g.id }); load(); }}>No</Act>
-      <button class="btn slim main" onClick={() => go(`/join/${g.code}`)}>Join</button></div>)}</div>}
+      <button class="btn slim main" onClick={() => { unlockVoice(); go(`/join/${g.code}`); }}>Join</button></div>)}</div>}
     <button class="btn main wide" onClick={() => go("/new")}>New game</button>
     <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) go(`/join/${code.trim().toUpperCase()}`); }}>
       <input class="field" placeholder="Game code" aria-label="Game code" maxLength={5} autocapitalize="characters" autocomplete="off" value={code} onInput={(e) => setCode(e.currentTarget.value)} />
@@ -67,11 +68,11 @@ export function NewGame({ me }: { me: string }) {
     <Choice label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
     <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle>
-      <Toggle on={video} set={setVideo}>Live video of the board</Toggle></div>
+      {has("board-video") && <Toggle on={video} set={setVideo}>Live video of the board</Toggle>}</div>
     {friends.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={friends} picked={picked} set={pick} /></div>}
     <Act class="btn main wide" onAct={async () => {
       localStorage.setItem("cfg", JSON.stringify(c)); localStorage.setItem("video", video ? "1" : "0");
-      const g = await gameOp({ op: "create", cfg: c, video, invite: picked });
+      const g = await gameOp({ op: "create", cfg: c, video: video && has("board-video"), invite: picked });
       location.replace(`#/game/${g.id}`);
     }}>Create game</Act></div>;
 }
