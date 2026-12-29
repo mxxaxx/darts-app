@@ -146,7 +146,9 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 
 /* Voice control */
 .bar .ends { display: flex; } .bar .mic { min-width: 44px; display: grid; place-items: center; opacity: .75; }
-.mic.ready { color: var(--amber); opacity: 1; } .mic.loading { animation: mic 1s ease-in-out infinite alternate; } .mic.busy svg { transform: scale(1.25); } .mic svg { transition: transform .15s; }
+.mic.ready { color: var(--amber); opacity: 1; } .bar .mic.ready svg { background: var(--amber); color: var(--bg); border-radius: 50%; padding: 4px; box-sizing: content-box; margin: -4px; } .mic.loading { animation: mic 1s ease-in-out infinite alternate; } .mic.busy svg { transform: scale(1.25); } .mic svg { transition: transform .15s; }
 @keyframes mic { to { opacity: .3; } } @media (prefers-reduced-motion: reduce) { .mic.loading { animation: none; } }
-.heard { display: block; font-weight: 600; line-height: 1.2; text-wrap: balance; } .heard.ask { color: var(--amber); }
-.says { margin: 0; display: grid; gap: 2px; font-size: 14px; } .says dt { font-weight: 600; } .says dd { margin: 0 0 6px; color: var(--dim); }
+.heard { display: grid; place-content: center; min-height: 28px; padding: 3px 10px; border-radius: 10px; background: var(--bg); color: var(--sisal); font: 880 19px/1.1 var(--num); font-stretch: 66%; text-wrap: balance; } .heard.ask { background: var(--amber); color: var(--bg); }
+.says { margin: 0; display: grid; gap: 2px; font-size: 14px; } .says dt { font: 880 18px/1.2 var(--num); font-stretch: 70%; } .says dd { margin: 0 0 6px; color: var(--dim); }
+/* The list of removed darts must not push the keypad into the button below. */
+.dart.sum:has(small) { font-size: 20px; gap: 2px; } .dart.sum small { font-size: 10px; line-height: 1.05; }
