@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, type Game } from "./api";
 import { unlockVoice } from "./media";
+import { Rating } from "./rating";
 import { Act, Choice, go, toast, Toggle } from "./ui";
 
 interface Friend { requester: string; addressee: string; accepted: boolean }
@@ -101,7 +102,7 @@ export function Friends({ me }: { me: string }) {
   </div>;
 }
 
-interface Rank { id: string; username: string; games: number; wins: number; avg3: number; t180: number; t140: number; t100: number; hi_out: number; best_leg: number | null }
+interface Rank { id: string; username: string; games: number; wins: number; avg3: number; t180: number; t140: number; t100: number; hi_out: number; best_leg: number | null; rating: number; best_rating: number }
 export function Rankings({ me }: { me: string }) {
   const [start, setStart] = useState(0), [who, setWho] = useState<"f" | "a">("f"), [rows, set] = useState<Rank[] | null>(null);
   useEffect(() => {
@@ -112,9 +113,10 @@ export function Rankings({ me }: { me: string }) {
   return <div class="page"><h1>Rankings</h1>
     <div class="stack"><div class="seg">{([["f", "Friends"], ["a", "Everyone"]] as const).map(([v, t]) => <button key={v} aria-pressed={who === v} onClick={() => setWho(v)}>{t}</button>)}</div>
       <div class="seg">{[0, 501, 301, 101].map((v) => <button key={v} aria-pressed={start === v} onClick={() => setStart(v)}>{v || "All"}</button>)}</div></div>
-    {rows && (rows.length ? <table><thead><tr><th>#</th><th>Player</th><th>Won</th><th>Played</th><th>Average</th></tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={r.id} class={r.id === me ? "me" : ""}><td>{i + 1}</td><td>{r.username}</td><td>{r.wins}</td><td>{r.games}</td><td>{Number(r.avg3).toFixed(1)}</td></tr>)}</tbody></table>
+    {rows && (rows.length ? <table><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Won</th><th>Average</th></tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={r.id} class={r.id === me ? "me" : ""}><td>{i + 1}</td><td>{r.username}</td><td><b>{r.rating}</b></td><td>{r.wins} of {r.games}</td><td>{Number(r.avg3).toFixed(1)}</td></tr>)}</tbody></table>
       : <p class="dim">No finished games here yet.</p>)}
+    <p class="dim small">Everyone starts at 1000. Winning an online game raises your rating, and beating a higher rated player raises it more. There is one rating for all game types. Practice does not count.</p>
   </div>;
 }
 
@@ -123,6 +125,7 @@ export function Me({ me, name }: { me: string; name: string }) {
   useEffect(() => { db.rpc("leaderboard", { p_friends: true }).then(({ data }) => set((data as Rank[] | null)?.find((r) => r.id === me) ?? null)); }, []);
   const box = (v: unknown, t: string) => <div><b>{String(v)}</b><span>{t}</span></div>;
   return <div class="page"><h1>{name}</h1>
+    <Rating id={me} />
     {s ? <div class="statgrid">{box(s.wins, "games won")}{box(s.games, "games played")}{box(Number(s.avg3).toFixed(1), "3-dart average")}
       {box(s.t180, "180s")}{box(s.t140, "140 or more")}{box(s.t100, "100 or more")}{box(s.hi_out || "–", "highest finish")}{box(s.best_leg ?? "–", "fewest darts in a leg")}</div>
       : s === null && <p class="dim">Your stats appear after your first finished game.</p>}
