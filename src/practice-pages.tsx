@@ -10,7 +10,7 @@ const avg = (points: number, darts: number) => (darts ? ((points / darts) * 3).t
 const against = { none: "", best: " against your best leg", sides: ", both sides" };
 const describe = (s: Setup) => (s.kind === "finish" ? `Finishes, ${LEVELS[s.level].toLowerCase()}` : `${s.start}${against[s.against]}`);
 const outcome = (s: Session) => (s.setup.kind === "finish" ? `${s.hits} of ${s.tried} hit`
-  : `${s.won === undefined ? "" : s.won ? "Won, " : "Lost, "}average ${avg(s.points, s.darts)}${s.bestLeg ? `, best leg ${s.bestLeg} darts` : ""}`);
+  : `${s.won === undefined ? "Average" : s.won ? "Won, average" : "Lost, average"} ${avg(s.points, s.darts)}${s.bestLeg ? `, best leg ${s.bestLeg} darts` : ""}`);
 const box = (v: unknown, t: string) => <div><b>{String(v)}</b><span>{t}</span></div>;
 
 export function PracticeHome({ me }: { me: string }) {

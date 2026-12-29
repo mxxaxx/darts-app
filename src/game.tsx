@@ -104,7 +104,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
     <div class={`scores ${s.teams[1].length ? "" : "one"}`}>{([0, 1] as const).filter((t) => s.teams[t].length).map((t) => <div key={t} class={`score ${cur.t === t ? "on" : ""}`}>
       <div class="who">{s.teams[t].map((q) => <span key={q} class={cur.p === q && s.teams[t].length > 1 ? "now" : ""}>{who(q, t)}</span>)}</div>
       <div class="n">{s.left[t]}</div>
-      <div class="legs">{!finish && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>{s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)} darts</span>}</div></div>)}</div>
+      <div class="legs">{!finish && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
     <MediaView m={media} my={my} big={camera} wanted={canScore || row.video} />
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart" style="background:none">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
