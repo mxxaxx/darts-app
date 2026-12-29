@@ -67,6 +67,32 @@ export function changedSince(before: Flat, after: Flat, level = 0.09): number {
   return c / t;
 }
 
+/** The same share, but only for the parts of the board that a dart at one of these places could not cover. */
+export function changedAway(before: Flat, after: Flat, darts: { x: number; y: number }[], level = 0.07, reach = 110): number {
+  const n = FLAT * FLAT, [gr, gg, gb] = gains(before, after); let c = 0, t = 0;
+  for (let y = 24; y < FLAT - 24; y += 4) for (let x = 24; x < FLAT - 24; x += 4) {
+    const X = (x + 2 - FLAT / 2) * MM, Y = (y + 2 - FLAT / 2) * MM;
+    if (X * X + Y * Y > 175 * 175 || darts.some((d) => Math.hypot(d.x - X, d.y - Y) < reach)) continue;
+    let r = 0, g = 0, u = 0;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const p = (y + j) * FLAT + x + i;
+      r += Math.min(1, before[p] * gr) - after[p]; g += Math.min(1, before[n + p] * gg) - after[n + p]; u += Math.min(1, before[2 * n + p] * gb) - after[2 * n + p];
+    }
+    t++; if ((Math.abs(r) + Math.abs(g) + Math.abs(u)) / 48 > level) c++;
+  }
+  return t ? c / t : 0;
+}
+
+/** How crisp the flattened board is: fine detail relative to coarse detail, so light level does not matter. */
+export function sharpness(f: Flat): number {
+  const n = FLAT * FLAT; let fine = 0, coarse = 0;
+  for (let y = 48; y < FLAT - 48; y += 2) for (let x = 48; x < FLAT - 48; x += 2) {
+    const p = n + y * FLAT + x;
+    fine += Math.abs(f[p] - f[p + 1]) + Math.abs(f[p] - f[p + FLAT]); coarse += Math.abs(f[p] - f[p + 8]) + Math.abs(f[p] - f[p + 8 * FLAT]);
+  }
+  return fine / (coarse + 1e-6);
+}
+
 export function readTips(o: Float32Array, min = 0.12): Tip[] {
   const m = FLAT / 2, n = m * m, sig = (v: number) => 1 / (1 + Math.exp(-v)), out: Tip[] = [], t = Math.log(min / (1 - min));
   for (let y = 1; y < m - 1; y++) for (let x = 1; x < m - 1; x++) {

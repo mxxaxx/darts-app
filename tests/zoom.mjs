@@ -6,7 +6,7 @@ const base = process.env.APP_URL ?? "http://localhost:5173/", clip = process.env
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
 const fake = (url) => {
   navigator.mediaDevices.getUserMedia = async () => {
-    const v = document.createElement("video"); v.src = url; v.muted = true; await new Promise((r, j) => { v.onloadeddata = r; v.onerror = j; v.load(); });
+    const v = document.createElement("video"); v.src = url; v.muted = true; await new Promise((r, j) => { v.onloadeddata = r; v.onerror = j; v.load(); }); await new Promise((r) => { v.onseeked = r; v.currentTime = 0.2; });
     const c = document.createElement("canvas"); c.width = 1920; c.height = 1080; const x = c.getContext("2d");
     let zoom = 1; const cam = (window.cam = { v, calls: 0, shake: 0, get zoom() { return zoom; } });
     // half size at zoom 1 and a little off centre: a board that is too far away

@@ -1,5 +1,5 @@
 // A phone whose camera shows a recorded turn of real darts plays online: darts score by themselves and pulling them passes the turn.
-// CLIP is an .mjpeg file. WANT is the expected darts, such as "T20 5 1".
+// CLIP is an .mjpeg file at 30 fps, because Chrome plays it at that speed whatever it was made at. WANT is the expected darts, such as "T20 5 1".
 import { chromium, devices } from "playwright";
 const base = process.env.APP_URL ?? "http://localhost:5173/", tag = Date.now().toString(36).slice(-5), shots = process.env.SHOTS;
 const phone = async (n, args) => {

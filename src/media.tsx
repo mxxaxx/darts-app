@@ -140,7 +140,8 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
         if (!now.current.turnOver) live.send({ type: "dart", s: d.multiplier ? d.segment : 0, m: d.segment ? d.multiplier : 0, src: "c", conf: d.confidence });
       });
       // The count drops to nothing as the darts come out, so compare with the last one before that.
-      sc.on("count", (v) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); });
+      // The counting network is still being trained: today's scorer never sends this, so no warning shows yet.
+      sc.on("count" as never, ((v: Seen) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); }) as never);
       sc.on("dartsRemoved", () => { if (myTurn()) pulled(mismatch(now.current, count.current)); setSeen(null); });
       sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
     }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
