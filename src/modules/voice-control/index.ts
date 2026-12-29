@@ -38,7 +38,9 @@ const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
   }
 });`;
 
+let newest = 0;
 export async function startVoiceControl(on: VoiceControlEvents): Promise<VoiceControl> {
+  const mine = ++newest;
   let mic: MediaStream | null = null, ctx: AudioContext | null = null, worker: Worker | null = null, stopped = false;
   const wake = () => { if (!stopped && document.visibilityState === "visible" && ctx && ctx.state !== "running") ctx.resume().catch(() => {}); };
   const stop = () => {
@@ -48,7 +50,7 @@ export async function startVoiceControl(on: VoiceControlEvents): Promise<VoiceCo
     mic?.getTracks().forEach((t) => t.stop());
     worker?.terminate();
     void ctx?.close().catch(() => {});
-    session("playback");
+    if (mine === newest) session("playback"); // a newer start still needs the microphone
   };
   const fail = (why: "denied" | "broken") => { if (!stopped) { stop(); on.failed(why); } };
   try {
@@ -57,6 +59,7 @@ export async function startVoiceControl(on: VoiceControlEvents): Promise<VoiceCo
     ctx = new AudioContext();
     void ctx.resume().catch(() => {});
     mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    if (mine !== newest) { stop(); return { stop, expectAnswer() {} }; } // turned off, or on again, while iPhone was asking
     mic.getAudioTracks()[0].addEventListener("ended", () => fail("broken"));
     const w = (worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
     const send = (m: In, move: Transferable[] = []) => w.postMessage(m, move);

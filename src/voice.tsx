@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type GameState } from "../supabase/functions/game/engine.ts";
 import { caller, type Media } from "./media";
 import { startVoiceControl, type Said, type VoiceControl } from "./modules/voice-control/index.ts";
-import { command, type Memory } from "./voice-commands";
+import { command, dartsOf, type Memory } from "./voice-commands";
 import { Toggle, toast } from "./ui";
 import type { Play } from "./useGame";
 
@@ -23,7 +23,7 @@ export interface Voice {
   settings: ComponentChildren;
 }
 
-export function useVoice(live: Play, s: GameState, me: string, media: Media, solo?: { finish: boolean }): Voice {
+export function useVoice(live: Play, s: GameState, me: string, media: Media, hold: (asking: boolean) => void, solo?: { finish: boolean }): Voice {
   const [on, setOn] = useState(false), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [line, setLine] = useState("");
   const [asking, setAsking] = useState(false), [help, setHelp] = useState(false);
   const ctl = useRef<VoiceControl | null>(null), mem = useRef<Memory>({ ask: null, undo: null }), timer = useRef(0);
@@ -33,6 +33,7 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, sol
   const remember = (m: Partial<Memory>) => {
     mem.current = { ...mem.current, ...m };
     setAsking(!!mem.current.ask);
+    hold(!!mem.current.ask); // the darts-out countdown waits for the answer
     ctl.current?.expectAnswer(mem.current.ask?.kind === "sure");
   };
   const tell = (text: string, ms: number) => {
@@ -42,9 +43,9 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, sol
   };
   const said = (x: Said) => {
     const { live, s, media, solo } = now.current, { ask } = mem.current;
-    // While the caller talks, the microphone may hear the caller. It says scores, but never commands.
+    // While the caller talks, the microphone may hear the caller. It says scores and "correction".
     const over = caller.spoke(x.from, x.to);
-    if (x.off > (over ? OFF_OVER_CALLER : OFF) || x.lead < LEAD || (over && x.heard.kind === "score")) {
+    if (x.off > (over ? OFF_OVER_CALLER : OFF) || x.lead < LEAD || (over && (x.heard.kind === "score" || (x.heard.kind === "fix" && !x.heard.score && x.heard.dart === undefined)))) {
       if (ask && x.off < 14 && !over) tell("I didn't catch that. Say it again", ASK_MS);
       return;
     }
@@ -64,6 +65,8 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, sol
   // An undo or a question belongs to one turn. A question about an earlier turn stays.
   useEffect(() => { remember({ undo: null, ...(mem.current.ask?.kind === "prev" ? {} : { ask: null }) }); }, [key, cur.p]);
   useEffect(() => { if (mem.current.ask?.kind === "prev") remember({ ask: null }); }, [s.leg]);
+  // A yes was meant for the darts that were there when it asked.
+  useEffect(() => { if (mem.current.ask?.kind === "sure") { remember({ ask: null }); setLine(""); } }, [dartsOf(s)]);
 
   useEffect(() => {
     if (!on) return;
@@ -79,26 +82,29 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, sol
       watch = window.setInterval(() => {
         const t = (now.current.media.mine.current?.srcObject as MediaStream | null)?.getVideoTracks()[0];
         dark = t?.muted && document.visibilityState === "visible" ? dark + 1 : 0;
-        if (dark >= 3) quit("Voice control stopped the camera, so it is off now");
+        if (dark >= 3) { localStorage.setItem("voicecontrol", "0"); quit("Voice control stopped the camera, so it is off now"); }
       }, 1000);
     });
     return end;
   }, [on]);
 
-  const starting = useRef<Promise<VoiceControl> | null>(null);
+  const starting = useRef<Promise<VoiceControl> | null>(null), latestStart = useRef(0);
+  // The first tap can also be the one that ends the game, before the effect above has run.
+  useEffect(() => () => { latestStart.current++; void starting.current?.then((c) => c.stop()); }, []);
   const toggle = () => {
     localStorage.setItem("voicecontrol", on ? "0" : "1");
-    if (on) { setOn(false); return; }
+    if (on) { latestStart.current++; setOn(false); return; }
     begin();
   };
   // iPhone wants the microphone opened by a tap, so this runs inside one.
   const begin = () => {
+    const mine = ++latestStart.current, still = () => mine === latestStart.current;
     const events = {
-      ready: () => setReady(true), busy: setBusy, said: (x: Said) => latest.current(x),
-      failed: (why: "denied" | "broken") => { toast(why === "denied" ? "Microphone access is off. Allow it for this site in Safari's settings" : "Voice control could not start"); setOn(false); },
+      ready: () => { if (still()) setReady(true); }, busy: (b: boolean) => { if (still()) setBusy(b); }, said: (x: Said) => { if (still()) latest.current(x); },
+      failed: (why: "denied" | "broken") => { if (!still()) return; toast(why === "denied" ? "Microphone access is off. Allow it for this site in Safari's settings" : "Voice control could not start"); setOn(false); },
     };
-    starting.current = startVoiceControl(events);
     setOn(true);
+    starting.current = startVoiceControl(events);
   };
   // If it was on last time, the first tap in the game turns it on again.
   useEffect(() => {

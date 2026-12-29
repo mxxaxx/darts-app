@@ -80,8 +80,9 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   const [sheet, setSheet] = useState<"" | "history" | "menu">("");
   const [fix, setFix] = useState<{ turn: number; i: number } | null>(null);
   const [quit, setQuit] = useState(false), [byHand, setByHand] = useState(false);
-  const media = useMedia(row, s, me, live, sel !== null);
-  const voice = useVoice(live, s, me, media, solo);
+  const [asking, setAsking] = useState(false);
+  const media = useMedia(row, s, me, live, sel !== null || asking);
+  const voice = useVoice(live, s, me, media, setAsking, solo);
 
   useEffect(() => { setSel(null); setMult(1); }, [s.leg, s.turns.length]);
   useEffect(() => {

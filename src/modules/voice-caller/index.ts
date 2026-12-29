@@ -92,8 +92,7 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
   let gain: GainNode | null = null;
   let current: AudioBufferSourceNode | null = null;
   let playing = false;
-  let heardAt = -Infinity; // when a clip last started, and when the last one ended
-  let quietAt = -Infinity;
+  let spans: [number, number][] = []; // when the last few clips started and ended
   let disposed = false;
   let generation = 0; // raised to abandon whatever is playing
   let calls: Call[] = [];
@@ -138,7 +137,7 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
       // already ended
     }
     current = null;
-    quietAt = Math.min(quietAt, performance.now());
+    spans = spans.map(([a, b]) => [a, Math.min(b, performance.now())]);
   }
 
   function play(buffer: AudioBuffer) {
@@ -156,8 +155,7 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
       source.onended = finish;
       current = source;
       source.start(context.currentTime + GAP_S);
-      if (performance.now() - quietAt > 500) heardAt = performance.now();
-      quietAt = performance.now() + buffer.duration * 1000;
+      spans = [...spans.slice(-30), [performance.now(), performance.now() + buffer.duration * 1000]];
     });
   }
 
@@ -239,7 +237,7 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
     hush: silence,
 
     // Sound lingers in the room for a moment.
-    spoke: (from, to) => to > heardAt && from < quietAt + 250,
+    spoke: (from, to) => spans.some(([a, b]) => to > a && from < b + 250),
 
     setEnabled(on) {
       enabled = on;

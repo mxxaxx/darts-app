@@ -41,6 +41,26 @@ test("undo goes back over a correction, a removed dart and cleared darts", () =>
   for (const h of [{ kind: "fix", score: score(1, 1) }, { kind: "remove", dart: "last" }, { kind: "none" }] as Heard[]) expect(talk(s, [h, { kind: "undo" }]).darts).toBe("20x3 5x1");
   expect(talk(s, [{ kind: "undo" }]).darts).toBe("20x3");
 });
+test("undo brings back the same darts in the same order, or nothing", () => {
+  const order = play(game(40 + 61), T20, [1, 1], "end", [1, 1], "end", [20, 1], [10, 2]); // 40 left, finished with 20 and D10
+  expect(currentTurn(order).out).toBe(true);
+  const again = talk(order, [{ kind: "remove", dart: 0 }, { kind: "undo" }]);
+  expect([again.darts, currentTurn(again.s).out]).toEqual(["20x1 10x2", true]);
+  const cut = play(game(131), T20, [1, 1], "end", [1, 1], "end", [5, 1], [20, 1], [20, 1]); // 70 left: a treble 20 first busts with the second dart
+  expect(talk(cut, [{ kind: "fix", dart: 0, score: score(20, 3) }]).darts).toBe("20x3 20x1");
+  expect(talk(cut, [{ kind: "fix", dart: 0, score: score(20, 3) }, { kind: "undo" }]).darts).toBe("5x1 20x1 20x1");
+  const cleared = talk(play(game(), T20, [5, 1], [1, 1]), [{ kind: "none" }]), landed = play(cleared.s, [19, 3]);
+  expect(talk(landed, [{ kind: "undo" }], {}, cleared.mem).darts).toBe("19x3");
+  const solo = play(game(501, true), T20, [5, 1], [1, 1], "end", [19, 3]);
+  const back = talk(solo, [{ kind: "prev", dart: 0, score: score(20, 1) }, { kind: "undo" }], { solo: true });
+  expect([back.darts, back.s.left[0]]).toEqual(["19x3", 501 - 66 - 57]);
+});
+test("a yes cannot finish a leg, and an answer to a question adds the dart", () => {
+  const asked = talk(play(game(), T20), [{ kind: "turn" }]);
+  const out = play(game(101), T20, [1, 1], [20, 2]);
+  expect(talk(out, [{ kind: "yes" }], {}, asked.mem).s.leg).toBe(1);
+  expect(talk(play(game(), T20), [{ kind: "add" }, { kind: "fix", score: score(5, 1) }]).darts).toBe("20x3 5x1");
+});
 test("no darts clears the turn, but asks first when the camera sees some", () => {
   const s = play(game(), T20, [5, 1], [1, 1]), seen = { seen: 2, sure: 0.9 };
   expect(talk(s, [{ kind: "none" }]).darts).toBe("");

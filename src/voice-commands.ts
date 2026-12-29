@@ -1,5 +1,5 @@
 // What a spoken command does. It only ever sends what a tap could send, so the same rules and fairness checks apply.
-import { currentTurn, label, type Action, type GameState } from "../supabase/functions/game/engine.ts";
+import { apply, currentTurn, label, type Action, type GameState } from "../supabase/functions/game/engine.ts";
 import type { Heard } from "./modules/voice-control/grammar.ts";
 import type { Seen } from "./pull";
 
@@ -10,7 +10,8 @@ export type Ask =
   | { kind: "add" }
   | { kind: "prev"; turn: number; i?: number; score?: Score }
   | { kind: "sure"; what: "turn" | "none" };
-export interface Undo { actions: Action[]; what: string }
+/** `darts` is how the turn has to look for the undo to still make sense. */
+export interface Undo { actions: Action[]; what: string; darts: string }
 export interface Memory { ask: Ask | null; undo: Undo | null }
 export interface Around {
   /** Practice alone. In finish practice there are no legs. */
@@ -34,24 +35,40 @@ export interface Reply {
 const ORDER = ["first", "second", "third"];
 const darts = (n: number) => `${n} dart${n === 1 ? "" : "s"}`;
 const show = (d: Score) => label(d.s, d.m);
+export const dartsOf = (s: GameState) => currentTurn(s).darts.map((d) => `${d.s}x${d.m}`).join(" ");
+const run = (s: GameState, me: string, actions: Action[]) => actions.reduce((g, a) => apply(g, me, a).state, s);
+
+/** What brings the turn back to the darts it had, in the same order: a correction can end a turn early and drop darts. */
+function restore(from: GameState, to: GameState, me: string): Action[] {
+  const now = currentTurn(from).darts, old = currentTurn(to).darts, k = old.findIndex((d, i) => now[i]?.s !== d.s || now[i]?.m !== d.m), at = k < 0 ? old.length : k;
+  if (now.length === old.length && old[at]) {
+    const edit: Action[] = [{ type: "edit", i: at, s: old[at].s, m: old[at].m }];
+    if (dartsOf(run(from, me, edit)) === dartsOf(to)) return edit;
+  }
+  return [...now.slice(at).map((_, i): Action => ({ type: "remove", i: now.length - 1 - i })), ...old.slice(at).map((d): Action => ({ type: "dart", s: d.s, m: d.m, src: "m" }))];
+}
 
 /** Null means that it was nothing for the app: no message, no change. */
 export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Around): Reply | null {
   const cur = currentTurn(s), my = cur.p === me, n = cur.darts.length, { ask } = mem;
   const say = (text: string, more: Partial<Reply> = {}): Reply => ({ actions: [], say: text, ask: null, ...more });
-  const act = (actions: Action[], text: string, undo: Undo | null = null, more: Partial<Reply> = {}): Reply => ({ actions, say: text, ask: null, undo, ...more });
+  /** All of it or nothing: the actions are tried here first. `back` is what an undo says. */
+  const act = (actions: Action[], text: string, back = "", more: Partial<Reply> = {}): Reply => {
+    let after: GameState;
+    try { after = run(s, me, actions); } catch (e) { return say((e as Error).message); }
+    return { actions, say: text, ask: null, undo: back ? { actions: restore(after, s, me), what: back, darts: dartsOf(after) } : null, ...more };
+  };
   const wait = s.proposal ? "Answer the correction on the screen first" : s.confirm ? "Waiting for the finish to be agreed" : "";
-  const back = (list: Score[]): Action[] => list.map((d) => ({ type: "dart", s: d.s, m: d.m, src: "m" }));
 
   const put = (d: Score): Reply => s.turnOver ? say(cur.out || cur.bust ? "This turn is over" : "All three darts are in. Say \"correction\" to change one")
-    : act([{ type: "dart", ...d, src: "m" }], `Added ${show(d)}`, { actions: [{ type: "remove", i: n }], what: `Took ${show(d)} back out` });
+    : act([{ type: "dart", ...d, src: "m" }], `Added ${show(d)}`, `Took ${show(d)} back out`);
   const change = (i: number, d: Score): Reply => {
     // The camera missed the dart that was named.
     if (i === n && !s.turnOver) return put(d);
     const old = cur.darts[i];
     if (!old) return say(`There is no ${ORDER[i]} dart yet`);
     if (old.s === d.s && old.m === d.m) return say(`Dart ${i + 1} is already ${show(d)}`);
-    return act([{ type: "edit", i, ...d }], `Dart ${i + 1}: ${show(old)} is now ${show(d)}`, { actions: [{ type: "edit", i, s: old.s, m: old.m }], what: `Dart ${i + 1} is ${show(old)} again` });
+    return act([{ type: "edit", i, ...d }], `Dart ${i + 1}: ${show(old)} is now ${show(d)}`, `Dart ${i + 1} is ${show(old)} again`);
   };
   /** Correcting a turn that has passed. Online, the other side has to agree. */
   const earlier = (turn: number, i?: number, d?: Score): Reply => {
@@ -63,23 +80,26 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     if (!old) return say(`That turn had only ${darts(t.darts.length)}`);
     if (!d) return say(`Dart ${i + 1} was ${show(old)}. What should it be?`, { ask: { kind: "prev", turn, i } });
     if (old.s === d.s && old.m === d.m) return say(`That dart is already ${show(d)}`);
-    return act([{ type: "propose", turn, i, ...d }], a.solo ? `Last turn, dart ${i + 1}: ${show(old)} is now ${show(d)}` : `Asked to change ${show(old)} to ${show(d)}`);
+    const r = act([{ type: "propose", turn, i, ...d }], a.solo ? `Last turn, dart ${i + 1}: ${show(old)} is now ${show(d)}` : `Asked to change ${show(old)} to ${show(d)}`);
+    // Alone the change counts at once, so it can be undone. Online it can be taken back on the screen.
+    return a.solo && r.actions.length ? { ...r, undo: { actions: [{ type: "propose", turn, i, s: old.s, m: old.m }], what: `That dart is ${show(old)} again`, darts: dartsOf(s) } } : r;
   };
   const lastMine = () => { for (let k = s.turns.length - 2; k >= 0; k--) if (s.turns[k].p === me) return k; return -1; };
-  const clear = (): Reply => act(Array.from({ length: n }, (_, k) => ({ type: "remove", i: n - 1 - k }) as Action), `Cleared ${darts(n)}. Say "undo" to bring ${n === 1 ? "it" : "them"} back`,
-    { actions: back(cur.darts), what: `Brought back ${darts(n)}` }, a.pulling ? { pull: "cancel" } : {});
-  const pass = (): Reply => act(a.pulling ? [] : [{ type: "endTurn" }], a.finish ? "Next finish" : "Next turn", null, a.pulling ? { pull: "now" } : {});
+  const clear = (): Reply => act(Array.from({ length: n }, (_, k) => ({ type: "remove", i: n - 1 - k }) as Action), `Cleared ${darts(n)}. Say "undo" to bring ${n === 1 ? "it" : "them"} back`, `Brought back ${darts(n)}`, a.pulling ? { pull: "cancel" } : {});
+  const pass = (): Reply => act(a.pulling ? [] : [{ type: "endTurn" }], a.finish ? "Next finish" : "Next turn", "", a.pulling ? { pull: "now" } : {});
 
   switch (h.kind) {
     case "cancel": return a.pulling ? say("Okay, still your turn", { pull: "cancel" }) : ask ? say("Okay") : null;
     case "no": return ask ? say("Okay") : null;
-    case "yes": return ask?.kind !== "sure" || !my || wait ? null : ask.what === "turn" ? pass() : n ? clear() : null;
+    case "yes": return ask?.kind !== "sure" || !my || wait ? null : ask.what === "turn" ? (cur.out && !a.finish ? say("You finished the leg. Say \"next leg\"") : pass()) : n ? clear() : null;
     case "left": return say(`${s.left[cur.t]} left`, { left: s.left[cur.t], ask });
   }
   // People talk about scores all the time, so a score alone only counts as an answer.
   if (h.kind === "score" && !ask) return null;
   if (wait) return h.kind === "score" ? null : say(wait);
 
+  // "What did it score?" "It was a five."
+  if (ask?.kind === "add" && h.kind === "fix" && h.score && h.dart === undefined && my) return put(h.score);
   if (ask?.kind === "prev" && (h.kind === "score" || h.kind === "fix")) {
     const i = h.dart === "last" ? s.turns[ask.turn].darts.length - 1 : h.dart ?? ask.i;
     return earlier(ask.turn, i, h.score ?? ask.score);
@@ -111,7 +131,7 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     case "remove": {
       if (!n) return say("No dart is scored yet");
       const i = h.dart === undefined || h.dart === "last" ? n - 1 : h.dart, d = cur.darts[i];
-      return d ? act([{ type: "remove", i }], `Removed ${show(d)}`, { actions: back([d]), what: `Brought back ${show(d)}` }) : say(`There is no ${ORDER[i]} dart yet`);
+      return d ? act([{ type: "remove", i }], `Removed ${show(d)}`, `Brought back ${show(d)}`) : say(`There is no ${ORDER[i]} dart yet`);
     }
     case "none":
       if (!n) return say("No darts are scored", a.pulling ? { pull: "cancel" } : {});
@@ -119,9 +139,9 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
         return say(`The camera sees ${darts(a.seen.seen)} in the board. Clear anyway? Say yes or no`, { ask: { kind: "sure", what: "none" } });
       return clear();
     case "undo":
-      if (mem.undo) return act(mem.undo.actions, mem.undo.what);
+      if (mem.undo) return mem.undo.darts === dartsOf(s) ? act(mem.undo.actions, mem.undo.what) : say("The darts have changed since then", { undo: null });
       if (!n) return say("Nothing to undo");
-      return act([{ type: "remove", i: n - 1 }], `Removed ${show(cur.darts[n - 1])}`, { actions: back([cur.darts[n - 1]]), what: `Brought back ${show(cur.darts[n - 1])}` });
+      return act([{ type: "remove", i: n - 1 }], `Removed ${show(cur.darts[n - 1])}`, `Brought back ${show(cur.darts[n - 1])}`);
     case "leg":
       if (a.finish && s.turnOver) return pass();
       return cur.out ? act([{ type: "endTurn" }], "Leg finished") : say("This leg is not finished yet");
