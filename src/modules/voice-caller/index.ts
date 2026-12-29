@@ -13,6 +13,8 @@ export type CallerEvent =
   | { type: "bust"; left?: number }
   /** "You require ...", for the player who throws next. Send it only when they can finish. */
   | { type: "require"; left: number }
+  /** Answers "what's left". */
+  | { type: "left"; left: number }
   | { type: "win" }
   | { type: "correction"; total?: number; left?: number };
 
@@ -33,6 +35,10 @@ export interface VoiceCaller {
   /** Call inside a tap handler. Resolves true once sound can play. */
   unlock(): Promise<boolean>;
   announce(event: CallerEvent): void;
+  /** Stop talking now, because the player is. */
+  hush(): void;
+  /** Whether the caller could be heard at any time between two moments (performance.now). */
+  spoke(from: number, to: number): boolean;
   setEnabled(on: boolean): void;
   setMode(mode: CallerMode): void;
   setVolume(volume: number): void;
@@ -67,6 +73,8 @@ export function clipsFor(event: CallerEvent): string[] {
       return ["bust", ...left(event.left)];
     case "require":
       return whole(event.left, 1, 180) ? ["require", `n${event.left}`] : [];
+    case "left":
+      return left(event.left);
     case "win":
       return ["win"];
     case "correction":
@@ -84,6 +92,7 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
   let gain: GainNode | null = null;
   let current: AudioBufferSourceNode | null = null;
   let playing = false;
+  let spans: [number, number][] = []; // when the last few clips started and ended
   let disposed = false;
   let generation = 0; // raised to abandon whatever is playing
   let calls: Call[] = [];
@@ -128,6 +137,7 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
       // already ended
     }
     current = null;
+    spans = spans.map(([a, b]) => [a, Math.min(b, performance.now())]);
   }
 
   function play(buffer: AudioBuffer) {
@@ -145,6 +155,7 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
       source.onended = finish;
       current = source;
       source.start(context.currentTime + GAP_S);
+      spans = [...spans.slice(-30), [performance.now(), performance.now() + buffer.duration * 1000]];
     });
   }
 
@@ -184,7 +195,8 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
     // Everything up to resume() must stay synchronous, or iPhone no longer counts it as part of the tap.
     if (!context) {
       const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-      if (session && (options.ignoreSilentSwitch ?? true)) {
+      // Voice control has its own setting, and with this one its microphone would hear nothing.
+      if (session && session.type !== "play-and-record" && (options.ignoreSilentSwitch ?? true)) {
         try {
           session.type = "playback";
         } catch {
@@ -221,6 +233,11 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
       calls.push({ clips, at: Date.now(), isDart });
       void drain();
     },
+
+    hush: silence,
+
+    // Sound lingers in the room for a moment.
+    spoke: (from, to) => spans.some(([a, b]) => to > a && from < b + 250),
 
     setEnabled(on) {
       enabled = on;
