@@ -1,0 +1,80 @@
+/**
+ * Finds newly landed darts by comparing two flattened pictures of the board: before and after.
+ * The network (dart-tips.onnx) was trained for this app on the DeepDarts photos (CC BY 4.0).
+ */
+import { apply, type Mat3, type Point } from './geometry.ts';
+import { type Rgba } from './image.ts';
+
+export const FLAT = 480; // flattened picture side, px
+export const MM = 0.8; // mm per flattened pixel
+export type Flat = Float32Array; // planar RGB, 3 x FLAT x FLAT, 0..1
+export interface Tip { /** board position in mm */ x: number; y: number; score: number }
+/** Runs dart-tips.onnx on a 1x6xFLATxFLAT tensor; returns 1x3x(FLAT/2)x(FLAT/2). */
+export type RunTips = (input: Float32Array) => Promise<Float32Array>;
+
+/** Look straight at the board: undo perspective so 1 px is MM millimetres and the bull is in the middle. */
+export function flatten(im: Rgba, H: Mat3): Flat {
+  const n = FLAT * FLAT, o = new Float32Array(3 * n), { width: w, height: h, data: d } = im;
+  // Average several samples when the photo has more detail than the flattened picture.
+  const a = apply(H, -100, 0), b = apply(H, 100, 0), dens = (Math.hypot(a.x - b.x, a.y - b.y) / 200) * MM, S = dens > 1.35 ? 2 : 1;
+  const k = 1 / (255 * S * S);
+  for (let y = 0, i = 0; y < FLAT; y++) for (let x = 0; x < FLAT; x++, i++) {
+    let r = 0, g = 0, bl = 0;
+    for (let s = 0; s < S * S; s++) {
+      const X = (x - FLAT / 2 + (S === 2 ? (s & 1) * 0.5 - 0.25 : 0)) * MM, Y = (y - FLAT / 2 + (S === 2 ? (s >> 1) * 0.5 - 0.25 : 0)) * MM;
+      const W = H[6] * X + H[7] * Y + H[8], u = (H[0] * X + H[1] * Y + H[2]) / W, v = (H[3] * X + H[4] * Y + H[5]) / W;
+      const ux = u < 0 ? 0 : u > w - 1.001 ? w - 1.001 : u, vy = v < 0 ? 0 : v > h - 1.001 ? h - 1.001 : v;
+      const ix = ux | 0, iy = vy | 0, fx = ux - ix, fy = vy - iy, p = (iy * w + ix) * 4, q = p + (iy < h - 1 ? w * 4 : 0), e = ix < w - 1 ? 4 : 0;
+      const c0 = (1 - fx) * (1 - fy), c1 = fx * (1 - fy), c2 = (1 - fx) * fy, c3 = fx * fy;
+      r += d[p] * c0 + d[p + e] * c1 + d[q] * c2 + d[q + e] * c3;
+      g += d[p + 1] * c0 + d[p + e + 1] * c1 + d[q + 1] * c2 + d[q + e + 1] * c3;
+      bl += d[p + 2] * c0 + d[p + e + 2] * c1 + d[q + 2] * c2 + d[q + e + 2] * c3;
+    }
+    o[i] = r * k; o[n + i] = g * k; o[2 * n + i] = bl * k;
+  }
+  return o;
+}
+
+/** Even out exposure changes between the two pictures, one gain per colour from the board's median ratio. */
+export function matchExposure(before: Flat, after: Flat): Flat {
+  const n = FLAT * FLAT, o = new Float32Array(before.length);
+  for (let c = 0; c < 3; c++) {
+    const q: number[] = [];
+    for (let i = c * n; i < (c + 1) * n; i += 37) if (before[i] > 0.12 && after[i] > 0.05 && before[i] < 0.97) q.push(after[i] / before[i]);
+    q.sort((a, b) => a - b);
+    const g = q.length > 50 ? Math.max(0.4, Math.min(2.5, q[q.length >> 1])) : 1;
+    for (let i = c * n; i < (c + 1) * n; i++) o[i] = Math.min(1, before[i] * g);
+  }
+  return o;
+}
+
+/** Share of the board that differs clearly between two flattened pictures. Averages 4x4 px, so grain and bristle do not count. */
+export function changed(a: Flat, b: Flat, level = 0.09): number {
+  const n = FLAT * FLAT; let c = 0, t = 0;
+  for (let y = 24; y < FLAT - 24; y += 4) for (let x = 24; x < FLAT - 24; x += 4) {
+    let r = 0, g = 0, u = 0;
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const p = (y + j) * FLAT + x + i; r += a[p] - b[p]; g += a[n + p] - b[n + p]; u += a[2 * n + p] - b[2 * n + p]; }
+    t++;
+    if ((Math.abs(r) + Math.abs(g) + Math.abs(u)) / 48 > level) c++;
+  }
+  return c / t;
+}
+
+export function readTips(o: Float32Array, min = 0.12): Tip[] {
+  const m = FLAT / 2, n = m * m, sig = (v: number) => 1 / (1 + Math.exp(-v)), out: Tip[] = [], t = Math.log(min / (1 - min));
+  for (let y = 1; y < m - 1; y++) for (let x = 1; x < m - 1; x++) {
+    const i = y * m + x, v = o[i];
+    if (v < t || v < o[i - 1] || v < o[i + 1] || v < o[i - m] || v < o[i + m] || v < o[i - m - 1] || v < o[i - m + 1] || v < o[i + m - 1] || v < o[i + m + 1]) continue;
+    const px = (x + 0.5 + o[n + i]) * 2 - 0.5, py = (y + 0.5 + o[2 * n + i]) * 2 - 0.5;
+    out.push({ x: (px - FLAT / 2) * MM, y: (py - FLAT / 2) * MM, score: sig(v) });
+  }
+  out.sort((a, b) => b.score - a.score);
+  return out.filter((p, i) => !out.slice(0, i).some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 4));
+}
+
+export async function newTips(run: RunTips, before: Flat, after: Flat): Promise<Tip[]> {
+  const x = new Float32Array(before.length * 2);
+  x.set(matchExposure(before, after)); x.set(after, before.length);
+  return readTips(await run(x));
+}
+export type { Point };

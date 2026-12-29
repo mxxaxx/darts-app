@@ -1,0 +1,63 @@
+/**
+ * Camera dart scoring for iPhone Safari, on the device.
+ *
+ *   const scorer = createDartScorer(videoElement);
+ *   scorer.on('dart', (d) => ...);   // { segment 1-20 or 25, multiplier 0-3 (0 = miss), confidence 0-1, x, y }
+ *   await scorer.start();
+ */
+import type { ScorerEvents } from './scorer.ts';
+export type { DartEvent, ScorerEvents } from './scorer.ts';
+
+export interface DartScorer {
+  start(): Promise<void>;
+  stop(): void;
+  /** Call when the player's own turn begins. */
+  resetTurn(): void;
+  on<K extends keyof ScorerEvents>(event: K, cb: (value: ScorerEvents[K]) => void): () => void;
+}
+
+/** Shortest gap between two looks at the camera. */
+const GAP = 110;
+
+export function createDartScorer(video: HTMLVideoElement): DartScorer {
+  const subs = new Map<string, Set<(v: never) => void>>();
+  let worker: Worker | null = null, timer = 0, inFlight = false, last = 0;
+  const emit = (event: string, value: unknown) => subs.get(event)?.forEach((cb) => cb(value as never));
+
+  const tick = async () => {
+    if (!worker) return;
+    timer = window.setTimeout(tick, 40);
+    const now = performance.now();
+    if (inFlight || now - last < GAP || video.readyState < 2 || !video.videoWidth || document.hidden) return;
+    inFlight = true; last = now;
+    const w = worker;
+    try {
+      const frame = await createImageBitmap(video);
+      if (w === worker && w) w.postMessage({ frame }, [frame]); else { frame.close(); inFlight = false; }
+    } catch { inFlight = false; }
+  };
+
+  return {
+    start: () => new Promise<void>((resolve, reject) => {
+      if (worker) return resolve();
+      const w = (worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }));
+      const fail = (why: string) => { if (worker === w) { w.terminate(); worker = null; } reject(new Error(why)); };
+      w.onerror = (e) => fail(e.message || 'The camera scorer could not load');
+      w.onmessage = (e: MessageEvent) => {
+        if (worker !== w) return;
+        const m = e.data as { ready?: true; done?: true; error?: string; event?: string; value?: unknown };
+        if (m.ready) { emit('boardStatus', 'searching'); resolve(); void tick(); }
+        else if (m.error) fail(m.error);
+        else if (m.done) inFlight = false;
+        else if (m.event) emit(m.event, m.value);
+      };
+      w.postMessage({ init: true });
+    }),
+    stop() { clearTimeout(timer); worker?.terminate(); worker = null; inFlight = false; },
+    resetTurn() { worker?.postMessage({ reset: true }); },
+    on(event, cb) {
+      const set = subs.get(event) ?? new Set(); subs.set(event, set); set.add(cb as (v: never) => void);
+      return () => { set.delete(cb as (v: never) => void); };
+    },
+  };
+}

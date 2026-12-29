@@ -6,7 +6,7 @@ import { GHOST } from "./practice";
 import { FriendPicker, useFriends } from "./pages";
 import { Act, go, Sheet, toast } from "./ui";
 import { useGame, type Play } from "./useGame";
-import { announce, canScore, MediaView, unlockVoice, useMedia } from "./media";
+import { announce, MediaView, unlockVoice, useMedia } from "./media";
 
 /** Voice: say what changed since the last state. It sits above the board so that the winning leg is called too. */
 export function useCaller(s: GameState | null) {
@@ -62,7 +62,7 @@ export function Pad({ onDart, mult, setMult }: { onDart: (s: number, m: number) 
     <div class="wide"><button onClick={() => hit(0, 0)}>Miss</button><button onClick={() => hit(25, 1)}>25</button><button onClick={() => hit(25, 2)}>Bull</button></div></div>;
 }
 function DartBox({ d, sel, onClick }: { d?: Dart; sel?: boolean; onClick?: () => void }) {
-  if (!d) return <div class="dart empty" />;
+  if (!d) return onClick ? <button class={`dart empty ${sel ? "sel" : ""}`} aria-label="Add a missed dart" onClick={onClick}>+</button> : <div class="dart empty" />;
   const low = d.src === "c" && !d.was && (d.conf ?? 1) < 0.6;
   return <button class={`dart ${sel ? "sel" : ""} ${low ? "low" : ""}`} disabled={!onClick} style="opacity:1" onClick={onClick}>{label(d.s, d.m)}
     {d.was ? <small>was {label(...d.was)}</small> : low && <small>check</small>}</button>;
@@ -88,8 +88,8 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   }, []);
 
   const dart = (seg: number, m: number) => {
-    if (sel !== null) { live.send({ type: "edit", i: sel, s: seg, m }); setSel(null); }
-    else live.send({ type: "dart", s: seg, m, src: "m" });
+    if (sel !== null && cur.darts[sel]) { live.send({ type: "edit", i: sel, s: seg, m }); setSel(null); }
+    else { live.send({ type: "dart", s: seg, m, src: "m" }); setSel(null); }
   };
   const left = s.left[cur.t], sum = cur.darts.reduce((a, d) => a + value(d), 0);
   const hint = !s.turnOver && checkout(left, 3 - cur.darts.length, s.cfg.doubleOut);
@@ -105,8 +105,8 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       <div class="who">{s.teams[t].map((q) => <span key={q} class={cur.p === q && s.teams[t].length > 1 ? "now" : ""}>{who(q, t)}</span>)}</div>
       <div class="n">{s.left[t]}</div>
       <div class="legs">{!finish && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
-    <MediaView m={media} my={my} big={camera} wanted={canScore || row.video} />
-    <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix ? () => setSel(sel === i ? null : i) : undefined} />)}
+    <MediaView m={media} my={my} big={camera} wanted />
+    <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart" style="background:none">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
     <div class={`note ${cur.bust ? "bust" : ""}`} aria-live="polite">{
       cur.bust ? <><b>Bust.</b>{!finish && ` The score goes back to ${left}.`}</> : finish && s.turnOver ? cur.out ? <b>You got it!</b> : `Not this time, ${left} left` : cur.out ? <b>{sides ? `${who(cur.p, cur.t)} finished the leg` : my ? "You finished the leg!" : `${nameOf(cur.p)} finished the leg`}</b>
@@ -117,7 +117,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
         <button class="btn" onClick={() => live.send({ type: "confirmLeg", accept: false })}>No, send it back</button></div>
         : <p>A dart was changed by hand, so {s.teams[1 - cur.t].map(nameOf).join(" or ")} has to agree with the finish.</p>}</div>
     : my ? <>
-      {sel !== null && <div class="row"><span class="grow small">Pick the right score for dart {sel + 1}</span><button class="btn slim warn" onClick={() => { live.send({ type: "remove", i: sel }); setSel(null); }}>No such dart</button><button class="btn slim" onClick={() => setSel(null)}>Cancel</button></div>}
+      {sel !== null && <div class="row"><span class="grow small">{cur.darts[sel] ? `Pick the right score for dart ${sel + 1}` : "Tap in the dart the camera missed"}</span>{cur.darts[sel] && <button class="btn slim warn" onClick={() => { live.send({ type: "remove", i: sel }); setSel(null); }}>No such dart</button>}<button class="btn slim" onClick={() => setSel(null)}>Cancel</button></div>}
       {camera ? <button class="link" onClick={() => setByHand(true)}>Tap in scores by hand</button> : byHand && media.scoring && sel === null && <button class="link" onClick={() => setByHand(false)}>Back to camera scoring</button>}
       {camera ? null : !s.turnOver || sel !== null ? <Pad onDart={dart} mult={mult} setMult={setMult} /> : <div class="wait"><p class="dim">Tap a dart above if it is wrong.</p></div>}
       {sel === null && <button class={`btn wide ${s.turnOver ? "main" : ""}`} disabled={!!p} onClick={() => live.send({ type: "endTurn" })}>{finish && s.turnOver ? "Darts out, next finish" : cur.out ? "Finish leg" : s.turnOver ? solo && !s.teams[1].length ? "Darts out, next turn" : "Darts out, next player" : cur.darts.length ? "End turn, rest missed" : "All three missed"}</button>}

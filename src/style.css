@@ -63,7 +63,7 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .darts { display: grid; grid-template-columns: 1fr 1fr 1fr 1.05fr; gap: 6px; }
 .dart { min-height: 58px; border-radius: 10px; background: var(--panel); font: 700 26px/1 var(--num); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 0 2px; }
 .dart small { font: 600 11px/1 -apple-system, system-ui, sans-serif; color: var(--amber); }
-.dart.sel { outline: 2px solid var(--amber); } .dart.empty { border: 1px dashed var(--line); background: none; }
+.dart.sel { outline: 2px solid var(--amber); } .dart.empty { color: var(--dim); border: 1px dashed var(--line); background: none; }
 .dart.low { box-shadow: inset 0 0 0 2px var(--amber); }
 .note { min-height: 24px; text-align: center; font-size: 15px; color: var(--dim); } .note b { color: var(--green-hi); } .note.bust b { color: #ff8d7e; }
 .pad { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 6px; }

@@ -126,5 +126,6 @@ export function Me({ me, name }: { me: string; name: string }) {
     {s ? <div class="statgrid">{box(s.wins, "games won")}{box(s.games, "games played")}{box(Number(s.avg3).toFixed(1), "3-dart average")}
       {box(s.t180, "180s")}{box(s.t140, "140 or more")}{box(s.t100, "100 or more")}{box(s.hi_out || "–", "highest finish")}{box(s.best_leg ?? "–", "fewest darts in a leg")}</div>
       : s === null && <p class="dim">Your stats appear after your first finished game.</p>}
-    <button class="btn wide" onClick={() => db.auth.signOut()}>Sign out</button></div>;
+    <button class="btn wide" onClick={() => db.auth.signOut()}>Sign out</button>
+    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee (CC BY 4.0). Caller voice made with Kokoro-82M.</p></div>;
 }

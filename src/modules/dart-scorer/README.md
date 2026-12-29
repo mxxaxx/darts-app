@@ -1,0 +1,27 @@
+# dart-scorer
+
+Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Worker.
+
+    import { createDartScorer } from './modules/dart-scorer/index.ts';
+    const s = createDartScorer(videoElement);
+    s.on('dart', (d) => {});           // { segment: 1-20 | 25, multiplier: 0-3 (0 = miss), confidence: 0-1, x, y }
+    s.on('dartsRemoved', () => {});
+    s.on('boardStatus', (v) => {});    // 'searching' | 'locked' | 'lost'
+    s.on('lighting', (v) => {});       // { ok, reason? }
+    s.on('framing', (v) => {});        // { ok, hint? }
+    await s.start();                   // rejects if the browser cannot run it
+    s.resetTurn();                     // when the player's own turn begins
+
+`x` and `y` are the landing point in millimetres from the bull (x right, y down), for drawing the dart.
+
+## How it works
+1. `boardFinder.ts` finds the board in any frame (wires meet at the bull, ring colours, then an exact fit on every wire). It measures this board's own ring widths and follows the board when the phone moves.
+2. `tipNet.ts` flattens the picture to a straight-on view and compares the board before and after a throw with a small network (`assets/dart-tips.onnx`, 3.6 MB).
+3. `scorer.ts` decides when the picture is settled, which darts are new, and when the darts were pulled.
+
+## Setup
+Needs `npm i onnxruntime-web@1.31.1` (MIT). Vite bundles the worker, the model and the wasm file by itself; nothing to serve separately.
+
+## Licences
+- `dart-tips.onnx` was trained for this app on the DeepDarts dataset by McNally, Walters, Vats, Wong and McPhee, licensed CC BY 4.0 (https://ieee-dataport.org/open-access/deepdarts-dataset). Paid use is allowed with credit, so show that credit in the app's About page.
+- onnxruntime-web: MIT.
