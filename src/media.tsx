@@ -4,30 +4,28 @@ import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type GameState } from "../supabase/functions/game/engine.ts";
 import { db, type Game } from "./api";
-import type { CallerEvent } from "./events";
+import { attachVideo, createBoardVideo, supabaseSignal, type BoardVideo, type PeerStatus } from "./modules/board-video/index.ts";
+import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
 import type { LiveGame } from "./useGame";
 
-// What each module provides. They load only when a game needs them.
+// The scorer is the one big part, so it loads only when somebody turns the camera on.
 interface Scorer {
   start(): unknown; stop(): void; resetTurn(): void;
   on(event: string, cb: (v: never) => void): unknown;
 }
-interface BoardVideo {
-  start(): unknown; stop(): void; setThrower(id: string | null): void;
-  on(event: string, cb: (v: never, w: never) => void): unknown;
-}
-interface Voice { unlock(): unknown; announce(e: CallerEvent): void; setEnabled(on: boolean): void }
-const parts = import.meta.glob<Record<string, (...a: unknown[]) => unknown>>("./modules/*/index.ts");
-const part = async (name: string) => (await parts[`./modules/${name}/index.ts`]?.()) ?? null;
-export const has = (name: string) => `./modules/${name}/index.ts` in parts;
+const scorers = import.meta.glob<{ createDartScorer(el: HTMLVideoElement): Scorer }>("./modules/dart-scorer/index.ts");
+const loadScorer = Object.values(scorers)[0];
+export const canScore = !!loadScorer;
 
-let voice: Promise<Voice | null> | undefined;
 const pref = (k: string, d = true) => (localStorage.getItem(k) ?? (d ? "1" : "0")) === "1";
-const getVoice = () => (voice ??= part("voice-caller").then((m) =>
-  (m?.createVoiceCaller({ packUrl: new URL("./voice/", document.baseURI).href, enabled: pref("voice") }) as Voice) ?? null).catch(() => null));
-/** iPhone only allows sound after a tap, so call this from Start and Join. */
-export const unlockVoice = () => void getVoice().then((v) => v?.unlock());
+const keep = (k: string, v: boolean) => localStorage.setItem(k, v ? "1" : "0");
+const caller = createVoiceCaller({
+  packUrl: new URL("./voice/", document.baseURI).href,
+  enabled: pref("voice"), mode: pref("eachdart") ? "darts-and-turns" : "turns-only",
+});
+/** iPhone only allows sound after a tap, so this must run first in a tap handler. */
+export const unlockVoice = () => { if (pref("voice")) void caller.unlock(); };
 
 export interface Media {
   announce: (e: CallerEvent) => void;
@@ -40,15 +38,17 @@ export interface Media {
   mine: RefObject<HTMLVideoElement | null>;
   theirs: MediaStream | null;
   scoring: boolean;
+  /** Why the thrower's video is not showing, if it is not. */
+  videoNote: string;
 }
 
 export function useMedia(row: Game, s: GameState, me: string, live: LiveGame): Media {
   const mine = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [camError, setErr] = useState("");
-  const [score, setScore] = useState(pref("camscore")), [say, setSay] = useState(pref("voice"));
+  const [score, setScore] = useState(pref("camscore")), [say, setSay] = useState(pref("voice")), [each, setEach] = useState(pref("eachdart"));
   const [board, setBoard] = useState("searching"), [light, setLight] = useState(""), [frame, setFrame] = useState("");
-  const [remotes, setRemotes] = useState<Record<string, MediaStream | null>>({});
+  const [remotes, setRemotes] = useState<Record<string, MediaStream | null>>({}), [peers, setPeers] = useState<Record<string, PeerStatus>>({});
   const scorer = useRef<Scorer | null>(null), video = useRef<BoardVideo | null>(null);
   const cur = currentTurn(s), turnKey = `${s.leg}.${s.turns.length}`;
   const now = useRef(s); now.current = s;
@@ -75,11 +75,11 @@ export function useMedia(row: Game, s: GameState, me: string, live: LiveGame): M
   // Camera scoring
   useEffect(() => {
     const el = mine.current;
-    if (!stream || !score || !el) return;
+    if (!stream || !score || !el || !loadScorer) return;
     let off = false;
-    part("dart-scorer").then((m) => {
-      if (off || !m) return;
-      const sc = m.createDartScorer(el) as Scorer;
+    loadScorer().then((m) => {
+      if (off) return;
+      const sc = m.createDartScorer(el);
       scorer.current = sc;
       const myTurn = () => { const g = now.current; return currentTurn(g).p === me && !g.proposal && !g.confirm; };
       sc.on("boardStatus", (v: { status?: string } | string) => setBoard(typeof v === "string" ? v : v.status ?? ""));
@@ -98,40 +98,36 @@ export function useMedia(row: Game, s: GameState, me: string, live: LiveGame): M
 
   // Live video, over a private channel that only this game's players can join
   useEffect(() => {
-    if (!row.video || !has("board-video")) return;
+    if (!row.video) return;
     let off = false;
     const ch = db.channel(`game:${row.id}`, { config: { private: true, broadcast: { self: false } } });
-    const subs = new Set<(m: unknown) => void>();
-    ch.on("broadcast", { event: "rtc" }, (p) => subs.forEach((f) => f(p.payload)));
-    ch.subscribe(async (st) => {
-      if (st !== "SUBSCRIBED" || off || video.current) return;
-      const m = await part("board-video");
-      if (off || !m || video.current) return;
-      const v = m.createBoardVideo({
-        stream, gameId: row.id, selfId: me,
-        signal: {
-          send: (payload: unknown) => void ch.send({ type: "broadcast", event: "rtc", payload }),
-          subscribe: (f: (m: unknown) => void) => { subs.add(f); return () => subs.delete(f); },
-        },
-      }) as BoardVideo;
-      video.current = v;
-      v.on("remote", (a: { playerId: string; stream: MediaStream | null }) => setRemotes((r) => ({ ...r, [a.playerId]: a.stream })));
-      v.setThrower(currentTurn(now.current).p);
-      v.start();
+    const v = createBoardVideo({ stream: null, gameId: row.id, selfId: me, signal: supabaseSignal(ch) });
+    v.on("remote", (a) => setRemotes((r) => ({ ...r, [a.playerId]: a.stream })));
+    v.on("status", (a) => setPeers((r) => ({ ...r, [a.playerId]: a.status })));
+    v.setThrower(currentTurn(now.current).p);
+    let started = false;
+    ch.subscribe((st) => {
+      if (st !== "SUBSCRIBED" || off || started) return;
+      started = true;
+      v.start().catch((e) => console.warn("video", e));
     });
-    return () => { off = true; video.current?.stop(); video.current = null; setRemotes({}); db.removeChannel(ch); };
-  }, [row.id, row.video, stream]);
+    video.current = v;
+    return () => { off = true; v.stop(); video.current = null; setRemotes({}); setPeers({}); db.removeChannel(ch); };
+  }, [row.id, row.video]);
+  useEffect(() => video.current?.replaceStream(stream), [stream]);
   useEffect(() => video.current?.setThrower(cur.p), [cur.p]);
 
-  const scoring = !!stream && score && has("dart-scorer");
+  const scoring = !!stream && score && canScore;
   const tip = !scoring ? "" : light || frame || (board === "locked" ? "Board found. Throw when ready" : board === "lost" ? "Lost the board. Point the phone back at it" : "Looking for the board");
   return {
-    announce: (e) => { if (say) getVoice().then((v) => v?.announce(e)); },
+    announce: caller.announce,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,
+    videoNote: !row.video || cur.p === me ? "" : peers[cur.p] === "unavailable" ? "Video cannot connect. Scores still update" : peers[cur.p] === "connected" ? "Their camera is off" : "Connecting video…",
     settings: <div>
-      {has("dart-scorer") && <Toggle on={score} set={(v) => { setScore(v); localStorage.setItem("camscore", v ? "1" : "0"); }}>Score with the camera</Toggle>}
-      {has("voice-caller") && <Toggle on={say} set={(v) => { setSay(v); localStorage.setItem("voice", v ? "1" : "0"); getVoice().then((c) => { c?.setEnabled(v); if (v) c?.unlock(); }); }}>Voice caller</Toggle>}
+      {canScore && <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>}
+      <Toggle on={say} set={(v) => { keep("voice", v); setSay(v); if (v) void caller.unlock(); caller.setEnabled(v); }}>Voice caller</Toggle>
+      {say && <Toggle on={each} set={(v) => { keep("eachdart", v); setEach(v); caller.setMode(v ? "darts-and-turns" : "turns-only"); }}>Call every dart</Toggle>}
       {stream && <button class="btn slim" onClick={() => setStream(null)}>Turn off the camera</button>}</div>,
   };
 }
@@ -139,7 +135,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: LiveGame): M
 /** Your own camera on your turn, the thrower's video otherwise. The own video stays mounted because scoring reads it. */
 export function MediaView({ m, my, big, wanted }: { m: Media; my: boolean; big: boolean; wanted: boolean }) {
   const far = useRef<HTMLVideoElement>(null);
-  useEffect(() => { if (far.current && far.current.srcObject !== m.theirs) { far.current.srcObject = m.theirs; far.current.play().catch(() => {}); } }, [m.theirs]);
+  useEffect(() => { if (far.current) attachVideo(far.current, m.theirs); }, [m.theirs]);
   const show = m.camOn && my && big;
   return <>
     <div class={show ? "media big" : "media off"}><video ref={m.mine} muted playsInline autoplay />{show && m.tip && <div class={`tip ${m.tipBad ? "bad" : ""}`} aria-live="polite">{m.tip}</div>}</div>

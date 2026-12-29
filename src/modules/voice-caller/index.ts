@@ -1,0 +1,266 @@
+/**
+ * Voice caller: plays recorded clips through Web Audio.
+ *
+ * Do not swap this for speechSynthesis. On iOS 27 it can mute the camera track and
+ * freeze it at 0 fps, which stops the scoring: https://bugs.webkit.org/show_bug.cgi?id=218815
+ */
+
+export type CallerEvent =
+  /** segment: 1 to 20, 25 for bull, 0 for a miss. */
+  | { type: "dart"; segment: number; multiplier: 1 | 2 | 3 }
+  /** remaining: pass it only when you want "You require ..." called. */
+  | { type: "turn"; total: number; remaining?: number }
+  | { type: "bust" }
+  | { type: "win" }
+  | { type: "correction"; total?: number };
+
+export type CallerMode = "darts-and-turns" | "turns-only";
+
+export interface VoiceCallerOptions {
+  /** URL of caller-en-gb.bin, or of the folder it is in, ending with a slash. */
+  packUrl: string;
+  enabled?: boolean;
+  mode?: CallerMode;
+  /** 0 to 1. */
+  volume?: number;
+  /** Play even when the iPhone's silent switch is on. Pauses the player's own music. Default true. */
+  ignoreSilentSwitch?: boolean;
+}
+
+export interface VoiceCaller {
+  /** Call inside a tap handler. Resolves true once sound can play. */
+  unlock(): Promise<boolean>;
+  announce(event: CallerEvent): void;
+  setEnabled(on: boolean): void;
+  setMode(mode: CallerMode): void;
+  setVolume(volume: number): void;
+  dispose(): void;
+}
+
+/** Scores of 170 or less that no three darts can finish on a double. */
+const NO_FINISH = new Set([169, 168, 166, 165, 163, 162, 159]);
+/** A call this late would confuse more than help. */
+const STALE_MS = 8_000;
+const GAP_S = 0.04;
+
+interface Call {
+  clips: string[];
+  at: number;
+  isDart: boolean;
+}
+
+/** The clips for one event. Exported for tests. */
+export function clipsFor(event: CallerEvent): string[] {
+  const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  switch (event.type) {
+    case "dart": {
+      const { segment, multiplier } = event;
+      if (segment === 0) return ["miss"];
+      if (segment === 25) return [multiplier === 2 ? "d25" : "s25"];
+      if (!whole(segment, 1, 20) || !whole(multiplier, 1, 3)) return [];
+      return [`${"sdt"[multiplier - 1]}${segment}`];
+    }
+    case "turn": {
+      if (!whole(event.total, 0, 180)) return [];
+      const left = event.remaining;
+      const finish = left !== undefined && whole(left, 2, 170) && !NO_FINISH.has(left);
+      return finish ? [`n${event.total}`, "require", `n${left}`] : [`n${event.total}`];
+    }
+    case "bust":
+      return ["bust"];
+    case "win":
+      return ["win"];
+    case "correction":
+      return event.total !== undefined && whole(event.total, 0, 180) ? ["correction", `n${event.total}`] : ["correction"];
+  }
+}
+
+export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
+  let enabled = options.enabled ?? true;
+  let mode: CallerMode = options.mode ?? "darts-and-turns";
+  let volume = clamp(options.volume ?? 1);
+  let context: AudioContext | null = null;
+  let gain: GainNode | null = null;
+  let current: AudioBufferSourceNode | null = null;
+  let playing = false;
+  let disposed = false;
+  let generation = 0; // raised to abandon whatever is playing
+  let calls: Call[] = [];
+  let pack: Promise<Map<string, ArrayBuffer>> | null = null;
+  const decoded = new Map<string, Promise<AudioBuffer>>();
+
+  function loadPack() {
+    const url = options.packUrl.endsWith("/") ? `${options.packUrl}caller-en-gb.bin` : options.packUrl;
+    pack ??= fetch(url)
+      .then((response) => {
+        if (!response.ok) throw new Error(`caller pack: HTTP ${response.status}`);
+        return response.arrayBuffer();
+      })
+      .then(parsePack)
+      .catch((error) => {
+        pack = null; // try again next time
+        throw error;
+      });
+    return pack;
+  }
+
+  function clip(name: string) {
+    let buffer = decoded.get(name);
+    if (!buffer) {
+      buffer = loadPack().then((clips) => {
+        const bytes = clips.get(name);
+        if (!bytes || !context) throw new Error(`caller clip missing: ${name}`);
+        return context.decodeAudioData(bytes.slice(0)); // decoding empties the buffer it is given
+      });
+      decoded.set(name, buffer);
+      buffer.catch(() => decoded.delete(name));
+    }
+    return buffer;
+  }
+
+  function silence() {
+    generation++;
+    calls = [];
+    try {
+      current?.stop();
+    } catch {
+      // already ended
+    }
+    current = null;
+  }
+
+  function play(buffer: AudioBuffer) {
+    return new Promise<void>((resolve) => {
+      if (!context || !gain) return resolve();
+      const source = context.createBufferSource();
+      const finish = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      // If iPhone interrupts the sound (a phone call), "ended" may never come.
+      const timer = setTimeout(finish, buffer.duration * 1000 + 700);
+      source.buffer = buffer;
+      source.connect(gain);
+      source.onended = finish;
+      current = source;
+      source.start(context.currentTime + GAP_S);
+    });
+  }
+
+  async function drain() {
+    if (playing) return;
+    playing = true;
+    try {
+      while (calls.length && !disposed) {
+        const call = calls.shift()!;
+        const mine = generation;
+        if (Date.now() - call.at > STALE_MS) continue;
+        try {
+          const buffers = await Promise.all(call.clips.map(clip));
+          for (const buffer of buffers) {
+            if (mine !== generation || !enabled || context?.state !== "running") break;
+            await play(buffer);
+          }
+        } catch (error) {
+          console.warn("[voice-caller]", error);
+        }
+      }
+    } finally {
+      playing = false;
+    }
+  }
+
+  function resume() {
+    if (disposed || !context || context.state === "running" || context.state === "closed") return;
+    context.resume().catch(() => {});
+  }
+  function onVisible() {
+    if (document.visibilityState === "visible") resume();
+  }
+
+  async function unlock() {
+    if (disposed) return false;
+    // Everything up to resume() must stay synchronous, or iPhone no longer counts it as part of the tap.
+    if (!context) {
+      const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+      if (session && (options.ignoreSilentSwitch ?? true)) {
+        try {
+          session.type = "playback";
+        } catch {
+          // Older iOS: follows the silent switch.
+        }
+      }
+      context = new AudioContext();
+      gain = context.createGain();
+      gain.gain.value = volume;
+      gain.connect(context.destination);
+      // After a phone call or a trip to another app, sound needs waking again, sometimes with a tap.
+      document.addEventListener("visibilitychange", onVisible);
+      document.addEventListener("pointerup", resume);
+    }
+    const target = context;
+    // resume() can hang forever outside a tap, so do not wait on it alone.
+    await Promise.race([target.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1_000))]);
+    loadPack().catch((error) => console.warn("[voice-caller]", error));
+    return target.state === "running";
+  }
+
+  return {
+    unlock,
+
+    announce(event) {
+      if (!enabled || disposed || !context) return;
+      const isDart = event.type === "dart";
+      if (isDart && mode === "turns-only") return;
+      const clips = clipsFor(event);
+      if (!clips.length) return;
+      if (event.type === "correction") silence(); // what is queued is now wrong
+      // Keep up with fast throwers: a newer dart replaces one still waiting.
+      if (isDart) calls = calls.filter((call) => !call.isDart);
+      calls.push({ clips, at: Date.now(), isDart });
+      void drain();
+    },
+
+    setEnabled(on) {
+      enabled = on;
+      if (!on) silence();
+    },
+
+    setMode(next) {
+      mode = next;
+      if (next === "turns-only") calls = calls.filter((call) => !call.isDart);
+    },
+
+    setVolume(next) {
+      volume = clamp(next);
+      if (gain) gain.gain.value = volume;
+    },
+
+    dispose() {
+      disposed = true;
+      silence();
+      document.removeEventListener("visibilitychange", onVisible);
+      document.removeEventListener("pointerup", resume);
+      void context?.close().catch(() => {});
+      decoded.clear();
+      context = null;
+    },
+  };
+}
+
+/** Pack layout: header length (uint32, little endian), JSON { clip: [offset, length] }, then the MP3 bytes. */
+export function parsePack(buffer: ArrayBuffer): Map<string, ArrayBuffer> {
+  const headerLength = new DataView(buffer).getUint32(0, true);
+  const index = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, headerLength))) as Record<
+    string,
+    [number, number]
+  >;
+  const base = 4 + headerLength;
+  return new Map(
+    Object.entries(index).map(([name, [offset, length]]) => [name, buffer.slice(base + offset, base + offset + length)]),
+  );
+}
+
+function clamp(value: number) {
+  return Math.min(1, Math.max(0, value));
+}

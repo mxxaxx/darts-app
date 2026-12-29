@@ -5,7 +5,7 @@ import { diff } from "./events";
 import { FriendPicker, useFriends } from "./pages";
 import { Act, go, Sheet, toast } from "./ui";
 import { useGame, type LiveGame } from "./useGame";
-import { has, MediaView, unlockVoice, useMedia } from "./media";
+import { canScore, MediaView, unlockVoice, useMedia } from "./media";
 
 export function GameScreen({ id, me }: { id: string; me: string }) {
   const g = useGame(id, me, toast);
@@ -91,13 +91,13 @@ function Board({ live, s, me }: { live: LiveGame; s: GameState; me: string }) {
 
   // The camera takes the place of the keypad until you tap a dart or ask for the keypad.
   const camera = media.scoring && !byHand && sel === null && !s.confirm;
-  return <div class="game">
+  return <div class="game" onClickCapture={unlockVoice}>
     <div class="bar"><button onClick={() => setSheet("history")}>Throws</button><span>{live.offline ? "Reconnecting…" : `Leg ${s.leg}, first to ${s.cfg.legsToWin}`}</span><button onClick={() => setSheet("menu")}>Menu</button></div>
     <div class="scores">{([0, 1] as const).map((t) => <div key={t} class={`score ${cur.t === t ? "on" : ""}`}>
       <div class="who">{s.teams[t].map((q) => <span key={q} class={cur.p === q && s.teams[t].length > 1 ? "now" : ""}>{q === me ? "You" : nameOf(q)}</span>)}</div>
       <div class="n">{s.left[t]}</div>
       <div class="legs"><span>Legs {s.legsWon[t]}</span></div></div>)}</div>
-    <MediaView m={media} my={my} big={camera} wanted={has("dart-scorer") || (row.video && has("board-video"))} />
+    <MediaView m={media} my={my} big={camera} wanted={canScore || row.video} />
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart" style="background:none">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
     <div class={`note ${cur.bust ? "bust" : ""}`} aria-live="polite">{
@@ -113,7 +113,7 @@ function Board({ live, s, me }: { live: LiveGame; s: GameState; me: string }) {
       {camera ? <button class="link" onClick={() => setByHand(true)}>Tap in scores by hand</button> : byHand && media.scoring && sel === null && <button class="link" onClick={() => setByHand(false)}>Back to camera scoring</button>}
       {camera ? null : !s.turnOver || sel !== null ? <Pad onDart={dart} mult={mult} setMult={setMult} /> : <div class="wait"><p class="dim">Tap a dart above if it is wrong.</p></div>}
       {sel === null && <button class={`btn wide ${s.turnOver ? "main" : ""}`} disabled={!!p} onClick={() => live.send({ type: "endTurn" })}>{cur.out ? "Finish leg" : s.turnOver ? "Darts out, next player" : cur.darts.length ? "End turn, rest missed" : "All three missed"}</button>}
-    </> : media.theirs ? null : <div class="wait"><p class="dim">{nameOf(cur.p)} is throwing</p></div>}
+    </> : media.theirs ? null : <div class="wait"><p class="dim">{nameOf(cur.p)} is throwing{media.videoNote && <><br />{media.videoNote}</>}</p></div>}
 
     {p && was && <Sheet label="Score correction"><h1>Score correction</h1>
       <p>{p.by === me ? "You ask" : `${nameOf(p.by)} asks`} to change a dart by {s.turns[p.turn].p === me ? "you" : nameOf(s.turns[p.turn].p)} from <b>{label(was.s, was.m)}</b> to <b>{label(p.s, p.m)}</b>.</p>

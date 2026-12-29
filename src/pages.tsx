@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, loadNames, nameOf, type Game } from "./api";
-import { has, unlockVoice } from "./media";
+import { unlockVoice } from "./media";
 import { Act, Choice, go, toast, Toggle } from "./ui";
 
 interface Friend { requester: string; addressee: string; accepted: boolean }
@@ -68,11 +68,12 @@ export function NewGame({ me }: { me: string }) {
     <Choice label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
     <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle>
-      {has("board-video") && <Toggle on={video} set={setVideo}>Live video of the board</Toggle>}</div>
+      <Toggle on={video} set={setVideo}>Live video of the board</Toggle>
+      {video && <p class="dim small">Only the person throwing is shown, without sound. Phones connect directly, so players could see each other's IP address.</p>}</div>
     {friends.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={friends} picked={picked} set={pick} /></div>}
     <Act class="btn main wide" onAct={async () => {
       localStorage.setItem("cfg", JSON.stringify(c)); localStorage.setItem("video", video ? "1" : "0");
-      const g = await gameOp({ op: "create", cfg: c, video: video && has("board-video"), invite: picked });
+      const g = await gameOp({ op: "create", cfg: c, video, invite: picked });
       location.replace(`#/game/${g.id}`);
     }}>Create game</Act></div>;
 }

@@ -1,12 +1,6 @@
 // Works out what just happened by comparing two game states, for the voice caller.
 import { currentTurn, value, type GameState } from "../supabase/functions/game/engine.ts";
-
-export type CallerEvent =
-  | { type: "dart"; segment: number; multiplier: 0 | 1 | 2 | 3 }
-  | { type: "turn"; total: number; remaining?: number }
-  | { type: "bust" }
-  | { type: "win" }
-  | { type: "correction"; total?: number };
+import type { CallerEvent } from "./modules/voice-caller/index.ts";
 
 export function diff(a: GameState | null, b: GameState | null): CallerEvent[] {
   if (!a || !b || a === b) return [];
@@ -27,9 +21,12 @@ export function diff(a: GameState | null, b: GameState | null): CallerEvent[] {
   else if (changed) out.push({ type: "correction", total: sum });
   else if (now.darts.length > was.darts.length && b.turns.length === a.turns.length) {
     const d = now.darts[now.darts.length - 1];
-    out.push({ type: "dart", segment: d.s, multiplier: d.m as 0 | 1 | 2 | 3 });
+    out.push({ type: "dart", segment: d.s, multiplier: (d.m || 1) as 1 | 2 | 3 });
   }
   if (now.bust && !was.bust) out.push({ type: "bust" });
-  if (b.turns.length > a.turns.length && !now.bust) out.push({ type: "turn", total: now.pts, remaining: b.left[now.t] });
+  if (b.turns.length > a.turns.length && !now.bust) {
+    // "You require" is said to the player who throws next.
+    out.push({ type: "turn", total: now.pts, ...(b.cfg.doubleOut ? { remaining: b.left[1 - now.t] } : {}) });
+  }
   return out;
 }
