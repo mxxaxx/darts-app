@@ -66,7 +66,7 @@ export function PracticeGame({ me }: { me: string }) {
   }} />;
 
   const x = summary(saved, me), sides = saved.setup.against === "sides" && !finish;
-  return <div class="page"><div><h1>{finish ? `You hit ${x.hits} of ${ROUNDS}` : sides ? `Side ${s.winner + 1} won` : saved.ghost ? (x.won ? "You beat your best leg" : "Your best leg won") : "Practice done"}</h1>
+  return <div class="page"><div class={`verdict ${saved.ghost && !x.won ? "theirs" : "mine"}`}><h1>{finish ? `You hit ${x.hits} of ${ROUNDS}` : sides ? `Side ${s.winner + 1} won` : saved.ghost ? (x.won ? "You beat your best leg" : "Your best leg won") : "Practice done"}</h1>
     <p class="dim">{describe(saved.setup)}{s.teams[1].length > 0 && `, legs ${s.legsWon[0]} to ${s.legsWon[1]}`}</p></div>
     {saved.record && <p class="card"><b>New best leg: {saved.record} darts.</b> Next time you can play against it.</p>}
     {!finish && <div class="statgrid">{box(avg(x.points, x.darts), "3-dart average")}{box(x.bestLeg || "–", "fewest darts in a leg")}{box(x.hiOut || "–", "highest finish")}

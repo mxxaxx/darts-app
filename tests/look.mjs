@@ -46,8 +46,8 @@ const work = async ({ n, c, tag, size }) => {
   await p.goto(base + c.hash); await p.waitForTimeout(c.quick ? 900 : 1500); if (c.quick && c.act) await p.mouse.click(5, 5);
   try { await c.act?.(p); } catch (e) { bad.push(`${n}${tag}: ${e.message.split("\n")[0]}`); }
   if (shots) await p.screenshot({ path: `${shots}/${n}${tag}.png` });
-  const over = await p.evaluate(() => { const g = document.querySelector(".game"); return { side: document.documentElement.scrollWidth > innerWidth, down: !!g && (g.scrollHeight > innerHeight + 1 || [...g.querySelectorAll(".n, .btn, .pad button, .who")].some((e) => { const b = e.getBoundingClientRect(); return b.bottom > innerHeight + 1 || b.right > innerWidth + 1; })), clip: [...document.querySelectorAll(".game .n")].some((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1; }) }; });
-  if (over.side || over.down || over.clip) bad.push(`${n}${tag} does not fit: ${JSON.stringify(over)}`);
+  const over = await p.evaluate(() => { const g = document.querySelector(".game"); return { side: document.documentElement.scrollWidth > innerWidth, down: !!g && (g.scrollHeight > innerHeight + 1 || [...g.querySelectorAll(".n, .btn, .pad button, .who")].some((e) => { const b = e.getBoundingClientRect(); return b.bottom > innerHeight + 1 || b.right > innerWidth + 1; })), over: (() => { const a = g?.querySelector(":scope > .pad .wide"), b = a && [...g.children].at(-1); return !!a && b.getBoundingClientRect().top < a.getBoundingClientRect().bottom + 3; })(), clip: [...document.querySelectorAll(".game .n")].some((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1; }) }; });
+  if (over.side || over.down || over.clip || over.over) bad.push(`${n}${tag} does not fit: ${JSON.stringify(over)}`);
   await ctx.close();
 };
 await Promise.all(Array.from({ length: 4 }, async () => { while (jobs.length) await work(jobs.shift()); }));

@@ -45,7 +45,7 @@ function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }
         if (navigator.share) await navigator.share(d).catch((e) => { if (e.name !== "AbortError") throw e; });
         else { await navigator.clipboard.writeText(link); toast("Link copied"); }
       }}>Send invite link</Act></div>}
-    <div class="scores">{([0, 1] as const).map((t) => <div class="card stack" key={t}><h2>{g.cfg.teamSize === 2 ? `Team ${t + 1}` : t ? "Throws second" : "Throws first"}</h2>
+    <div class="sides">{([0, 1] as const).map((t) => <div class={`card stack ${g.teams[t].includes(me) ? "mine" : ""}`} key={t}><h2>{g.cfg.teamSize === 2 ? `Team ${t + 1}` : t ? "Throws second" : "Throws first"}</h2>
       {Array.from({ length: g.cfg.teamSize }, (_, i) => g.teams[t][i] ? <b key={i}>{nameOf(g.teams[t][i])}</b> : <span key={i} class="dim">Open</span>)}
       {!g.teams[t].includes(me) && g.teams[t].length < g.cfg.teamSize && <Act class="btn slim" onAct={async () => take(await gameOp({ op: "join", code: g.code, team: t }))}>Move here</Act>}</div>)}</div>
     {!full && free.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={free} picked={picked} set={pick} />
@@ -79,7 +79,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   const [sheet, setSheet] = useState<"" | "history" | "menu">("");
   const [fix, setFix] = useState<{ turn: number; i: number } | null>(null);
   const [quit, setQuit] = useState(false), [byHand, setByHand] = useState(false);
-  const media = useMedia(row, s, me, live);
+  const media = useMedia(row, s, me, live, sel !== null);
 
   useEffect(() => { setSel(null); setMult(1); }, [s.leg, s.turns.length]);
   useEffect(() => {
@@ -112,6 +112,9 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       <div class="n" key={s.left[t]} style={fit(s.left[t])}>{s.left[t]}</div>
       <div class="legs">{!finish && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
     <MediaView m={media} my={my} big={camera} wanted />
+    {media.wrong && !media.pull && <p class="warn" role="status">{media.wrong}</p>}
+    {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.darts.length < 3 && !cur.bust ? `Only ${cur.darts.length} scored, so the rest count as missed` : "")}</span>
+      <button class="btn slim" onClick={media.pull.cancel}>Not yet</button><button class="btn slim main" disabled={!!p} onClick={media.pull.now}>{media.pull.held ? "Next" : `Next (${media.pull.left})`}</button></div>}
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart sum">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
     <div class={`note ${cur.bust ? "bust" : ""}`} aria-live="polite">{
@@ -152,7 +155,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
 
 function Result({ g, s, me }: { g: Game; s: GameState; me: string }) {
   const won = s.teams[s.winner!].includes(me);
-  return <div class="page"><div><h1>{won ? "You won" : `${s.teams[s.winner!].map(nameOf).join(" and ")} won`}</h1>
+  return <div class="page"><div class={`verdict ${won ? "mine" : "theirs"}`}><h1>{won ? "You won" : `${s.teams[s.winner!].map(nameOf).join(" and ")} won`}</h1>
     <p class="dim">{g.cfg.start}, legs {s.legsWon[0]} to {s.legsWon[1]}{s.resigned ? `. ${s.resigned === me ? "You" : nameOf(s.resigned)} resigned` : ""}</p></div>
     <table><thead><tr><th /><th>Player</th><th>Average</th><th>180s</th><th>Best finish</th></tr></thead><tbody>
       {s.teams.flat().map((p) => { const x = s.stats[p]; return <tr key={p} class={p === me ? "me" : ""}><td /><td>{nameOf(p)}</td><td>{x.darts ? ((x.points / x.darts) * 3).toFixed(1) : "–"}</td><td>{x.t180}</td><td>{x.hiOut || "–"}</td></tr>; })}</tbody></table>

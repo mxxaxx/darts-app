@@ -32,10 +32,11 @@ async function init() {
 }
 
 self.onmessage = async (e: MessageEvent) => {
-  const m = e.data as { init?: true; reset?: true; more?: true; frame?: ImageBitmap };
+  const m = e.data as { init?: true; reset?: true; more?: true; moving?: boolean; frame?: ImageBitmap };
   if (m.init) { init().catch((err) => post({ error: String(err) })); return; }
   if (m.reset) { core?.resetTurn(); return; }
   if (m.more) { core?.expectMore(); return; }
+  if (m.moving !== undefined) { core?.cameraMoving(m.moving); return; }
   const bmp = m.frame;
   if (!bmp) return;
   try {
