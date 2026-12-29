@@ -21,9 +21,9 @@ export type Listener = (m: Match | null) => void;
 
 export const RATE = 16000;
 const WINDOW = 512, CONTEXT = 64;
-const START = 0.5, STOP = 0.35;
+const START = 0.3, STOP = 0.2; // low, because the phone's noise suppression makes short words faint; the phrases decide what counts
 /** Seconds. */
-const PAUSE = 0.55, LEAD_IN = 0.35, TAIL = 0.4, SHORTEST = 0.2, LONGEST = 6;
+const PAUSE = 0.55, LEAD_IN = 0.35, TAIL = 0.4, SHORTEST = 0.1, LONGEST = 6;
 const VOCAB = 32768, BEGIN = 1, END = 2, LAYERS = 6, STEPS = 24, BEAM = 8;
 /** Every piece costs a little, which would favour short phrases. This evens it out. */
 const PER_PIECE = 0.75;

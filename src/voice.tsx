@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type GameState } from "../supabase/functions/game/engine.ts";
 import { caller, type Media } from "./media";
 import { startVoiceControl, type Said, type VoiceControl } from "./modules/voice-control/index.ts";
-import { command, dartsOf, type Memory } from "./voice-commands";
+import { command, dartsOf, stillThere, type Memory } from "./voice-commands";
 import { Toggle, toast } from "./ui";
 import type { Play } from "./useGame";
 
 /** How much worse than free text a phrase may fit. Tuned with computer-made voices in a simulated room. */
 const OFF = 6, LEAD = 0.5, OFF_OVER_CALLER = 4;
-const ASK_MS = 9000, SHOW_MS = 4500;
+const ASK_MS = 9000, SHOW_MS = 4500, LATE_MS = 12000;
 
 export interface Voice {
   on: boolean;
@@ -27,6 +27,7 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
   const [on, setOn] = useState(false), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [line, setLine] = useState("");
   const [asking, setAsking] = useState(false), [help, setHelp] = useState(false);
   const ctl = useRef<VoiceControl | null>(null), mem = useRef<Memory>({ ask: null, undo: null }), timer = useRef(0);
+  const unchecked = useRef(0); // darts were cleared before the camera had counted them: check until this time
   const now = useRef({ live, s, media, solo }); now.current = { live, s, media, solo };
   const cur = currentTurn(s), key = `${s.leg}.${s.turns.length}`;
 
@@ -60,6 +61,7 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
     if (r.left !== undefined) caller.announce({ type: "left", left: r.left });
     // A refused action already shows why.
     remember({ ask: ok ? r.ask ?? null : null, ...(r.undo !== undefined || r.actions.length ? { undo: ok ? r.undo ?? null : null } : {}) });
+    if (ok && r.actions.length) unchecked.current = x.heard.kind === "none" && media.scoring && !media.seen ? Date.now() + LATE_MS : 0;
     if (ok) tell(r.say, r.ask ? ASK_MS : SHOW_MS);
   };
   const latest = useRef(said); latest.current = said;
@@ -69,6 +71,14 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
   useEffect(() => { if (mem.current.ask?.kind === "prev") remember({ ask: null }); }, [s.leg]);
   // A yes was meant for the darts that were there when it asked.
   useEffect(() => { if (mem.current.ask?.kind === "sure") { remember({ ask: null }); setLine(""); } }, [dartsOf(s)]);
+
+  // "No darts" acts at once, even while the camera is still counting. If the count then finds darts, it says so.
+  useEffect(() => {
+    const n = stillThere(s, mem.current.undo, media.seen);
+    if (!on || !n || Date.now() > unchecked.current) return;
+    unchecked.current = 0;
+    if (!mem.current.ask) tell(`The camera still sees ${n} dart${n === 1 ? "" : "s"}. Say "undo" to bring the score back`, ASK_MS);
+  }, [media.seen]);
 
   useEffect(() => {
     if (!on) return;
