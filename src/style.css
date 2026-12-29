@@ -143,3 +143,10 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(31 16 41 / .8); font: 880 19px/1 var(--num); font-stretch: 70%; padding: 0 12px; }
 .zoom button:not(.fit):not(:nth-child(2)) { font: 600 24px/1 -apple-system, system-ui, sans-serif; } .zoom .fit { margin-left: auto; font-size: 16px; }
 .warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--amber); color: var(--bg); font-size: 14px; font-weight: 600; } .warn .btn { background: var(--bg); color: var(--sisal); flex: none; }
+
+/* Voice control */
+.bar .ends { display: flex; } .bar .mic { min-width: 44px; display: grid; place-items: center; opacity: .75; }
+.mic.ready { color: var(--amber); opacity: 1; } .mic.loading { animation: mic 1s ease-in-out infinite alternate; } .mic.busy svg { transform: scale(1.25); } .mic svg { transition: transform .15s; }
+@keyframes mic { to { opacity: .3; } } @media (prefers-reduced-motion: reduce) { .mic.loading { animation: none; } }
+.heard { display: block; font-weight: 600; line-height: 1.2; text-wrap: balance; } .heard.ask { color: var(--amber); }
+.says { margin: 0; display: grid; gap: 2px; font-size: 14px; } .says dt { font-weight: 600; } .says dd { margin: 0 0 6px; color: var(--dim); }

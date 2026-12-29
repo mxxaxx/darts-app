@@ -15,6 +15,7 @@
   "devDependencies": {
     "@preact/preset-vite": "^2.10.6",
     "esbuild": "^0.28.2",
+    "llama-tokenizer-js": "^1.2.2",
     "playwright": "^1.66.1",
     "supabase": "^3.8.0",
     "typescript": "^7.1.2",

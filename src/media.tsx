@@ -17,7 +17,7 @@ const loadScorer = () => import("./modules/dart-scorer/index.ts");
 
 const pref = (k: string, d = true) => (localStorage.getItem(k) ?? (d ? "1" : "0")) === "1";
 const keep = (k: string, v: boolean) => localStorage.setItem(k, v ? "1" : "0");
-const caller = createVoiceCaller({
+export const caller = createVoiceCaller({
   packUrl: new URL("./voice/", document.baseURI).href,
   enabled: pref("voice"), mode: pref("eachdart") ? "darts-and-turns" : "turns-only",
 });
@@ -45,6 +45,8 @@ export interface Media {
   pull: Pull | null;
   /** Why the score and the darts in the board disagree, if they do. */
   wrong: string;
+  /** The darts the camera counts in the board, if it can. */
+  seen: Seen | null;
   zoom: number;
   zoomer: Zoomer | null;
   /** Zooms so that the board fills the picture. Missing until the board is found. */
@@ -199,7 +201,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     else zoomer.set(zoom * grow);
   } : undefined;
   return {
-    pull, wrong: scoring && cur.p === me ? mismatch(s, seen) : "",
+    pull, seen, wrong: scoring && cur.p === me ? mismatch(s, seen) : "",
     zoom, zoomer, fit,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,
