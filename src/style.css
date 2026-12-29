@@ -28,7 +28,7 @@ button:disabled { opacity: .4; }
 .slab { display: block; width: 100%; padding: 20px 18px 18px; border-radius: 16px; text-align: left; font: 880 44px/1 var(--num); font-stretch: 66%; transition: transform .08s; }
 .slab.red { background: var(--red); padding-top: 34px; font-size: 62px; } .slab.green { background: var(--green); }
 .btn.main { background: var(--sisal); color: var(--bg); }
-.btn.warn { background: var(--red); color: #fff; }
+.btn.warn { background: var(--red); color: var(--sisal); } .game > .row .btn.warn { background: var(--bg); }
 .btn.slim { min-height: 44px; padding: 0 14px; font-size: 15px; }
 .btn.wide { width: 100%; }
 .link { color: var(--sisal); padding: 12px 0; text-align: left; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--dim); }
