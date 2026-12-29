@@ -3,7 +3,7 @@ import { apply, currentTurn, newGame, type Action, type GameState } from "../sup
 import { buildGraph, meaning, WORDS, type Heard } from "../src/modules/voice-control/grammar.ts";
 import { Resampler } from "../src/modules/voice-control/resample.ts";
 import { BETWEEN, SPELL } from "../src/modules/voice-control/tokens.ts";
-import { command, type Around, type Memory } from "../src/voice-commands.ts";
+import { command, stillThere, type Around, type Memory } from "../src/voice-commands.ts";
 
 const T20 = [20, 3], play = (s: GameState, ...ds: (number[] | "end")[]) => ds.reduce((g, d) => apply(g, currentTurn(g).p, d === "end" ? { type: "endTurn" } : { type: "dart", s: (d as number[])[0], m: (d as number[])[1], src: "m" }).state, s);
 const game = (start = 501, solo = false) => newGame({ start, doubleOut: true, legsToWin: 2, teamSize: 1, solo }, solo ? [["a"], []] : [["a"], ["b"]]);
@@ -68,6 +68,13 @@ test("no darts clears the turn, but asks first when the camera sees some", () =>
   expect(talk(s, [{ kind: "none" }, { kind: "yes" }], { seen }).darts).toBe("");
   expect(talk(s, [{ kind: "none" }, { kind: "no" }], { seen }).darts).toBe("20x3 5x1 1x1");
   expect(talk(s, [{ kind: "none" }], { seen: { seen: 0, sure: 0.9 } }).darts).toBe("");
+});
+test("darts the camera counts after they were cleared are reported while an undo can bring them back", () => {
+  const s = play(game(), T20, [5, 1]), seen = { seen: 2, sure: 0.9 }, cleared = talk(s, [{ kind: "none" }]);
+  expect(stillThere(cleared.s, cleared.mem.undo, seen)).toBe(2);
+  expect(stillThere(cleared.s, cleared.mem.undo, { seen: 2, sure: 0.3 })).toBe(0);
+  expect(stillThere(play(cleared.s, [1, 1]), cleared.mem.undo, seen)).toBe(0);
+  expect(stillThere(s, null, seen)).toBe(0);
 });
 test("next player passes a full turn and asks about a short one", () => {
   expect(currentTurn(talk(play(game(), T20, T20, T20), [{ kind: "turn" }]).s).p).toBe("b");

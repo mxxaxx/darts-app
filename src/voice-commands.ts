@@ -36,6 +36,10 @@ const ORDER = ["first", "second", "third"];
 const darts = (n: number) => `${n} dart${n === 1 ? "" : "s"}`;
 const show = (d: Score) => label(d.s, d.m);
 export const dartsOf = (s: GameState) => currentTurn(s).darts.map((d) => `${d.s}x${d.m}`).join(" ");
+/** The darts the camera is sure it sees. */
+const sees = (c: Seen | null) => (c && c.sure >= 0.6 ? c.seen : 0);
+/** After "no darts": how many darts the camera sees in the board after all, while an undo can still bring the score back. */
+export const stillThere = (s: GameState, undo: Undo | null, c: Seen | null) => (undo && undo.darts === "" && dartsOf(s) === "" ? sees(c) : 0);
 const run = (s: GameState, me: string, actions: Action[]) => actions.reduce((g, a) => apply(g, me, a).state, s);
 
 /** What brings the turn back to the darts it had, in the same order: a correction can end a turn early and drop darts. */
@@ -135,8 +139,8 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     }
     case "none":
       if (!n) return say("No darts are scored", a.pulling ? { pull: "cancel" } : {});
-      if (a.seen && a.seen.seen > 0 && a.seen.sure >= 0.6 && !(ask?.kind === "sure" && ask.what === "none"))
-        return say(`The camera sees ${darts(a.seen.seen)} in the board. Clear anyway? Say yes or no`, { ask: { kind: "sure", what: "none" } });
+      if (sees(a.seen) && !(ask?.kind === "sure" && ask.what === "none"))
+        return say(`The camera sees ${darts(sees(a.seen))} in the board. Clear anyway? Say yes or no`, { ask: { kind: "sure", what: "none" } });
       return clear();
     case "undo":
       if (mem.undo) return mem.undo.darts === dartsOf(s) ? act(mem.undo.actions, mem.undo.what) : say("The darts have changed since then", { undo: null });
