@@ -4,6 +4,7 @@ import { useEffect, useErrorBoundary, useState } from "preact/hooks";
 import type { Session } from "@supabase/supabase-js";
 import { db, gameOp, liveChannel, googleEnabled, setName, signUp } from "./api";
 import { Friends, Home, Me, NewGame, Rankings } from "./pages";
+import { Dartboard, T20 } from "./dartboard";
 import { GameScreen } from "./game";
 import { PracticeGame, PracticeHome } from "./practice-pages";
 import { Act, errText, go, toast, Toasts } from "./ui";
@@ -25,7 +26,7 @@ function SignIn() {
     setBusy(false);
   };
   return <div class="page">
-    <div class="hero"><img src="./icon-192.png" alt="" /><div><h1>Darts</h1><p class="dim">Play your friends, each on your own board.</p></div></div>
+    <div class="hero"><Dartboard hits={T20} class="spin" /><div><h1>Darts</h1><p>Play your friends, each on your own board.</p></div></div>
     {google && <button class="btn wide" onClick={() => {
       sessionStorage.setItem("after", location.hash);
       db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
@@ -53,7 +54,7 @@ function PickName({ id, done }: { id: string; done: (n: string) => void }) {
 
 function Tabs({ at, asks }: { at: string; asks: number }) {
   const tab = (to: string, t: string, n = 0) => <a href={`#/${to}`} aria-current={at === to ? "page" : undefined}><span>{t}{n > 0 && <span class="badge">{n}</span>}</span></a>;
-  return <nav class="tabs"><div>{tab("", "Play")}{tab("friends", "Friends", asks)}{tab("rankings", "Rankings")}{tab("me", "Me")}</div></nav>;
+  return <nav class="tabs" data-at={at}><div>{tab("", "Play")}{tab("friends", "Friends", asks)}{tab("rankings", "Rankings")}{tab("me", "Me")}</div></nav>;
 }
 
 function App() {

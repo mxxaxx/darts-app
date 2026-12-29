@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, type Game } from "./api";
+import { Dartboard, T20 } from "./dartboard";
 import { unlockVoice } from "./media";
 import { Act, Choice, go, toast, Toggle } from "./ui";
 
@@ -40,14 +41,14 @@ export function Home({ me }: { me: string }) {
   }, []);
   const mine = games?.filter((g) => g.players.includes(me)) ?? [];
   const asks = games?.filter((g) => !g.players.includes(me) && g.status === "lobby") ?? [];
-  return <div class="page">
-    <h1>Play</h1>
+  return <div class="page home">
+    <div class="hero"><Dartboard hits={T20} class="spin" /><h1>Play</h1></div>
     {asks.length > 0 && <div class="stack"><h2>Invites</h2>{asks.map((g) => <div class="card row" key={g.id}>
       <div class="grow"><b>{nameOf(g.host)}</b><div class="dim small">{describe(g.cfg)}</div></div>
       <Act class="btn slim" onAct={async () => { await gameOp({ op: "decline", id: g.id }); load(); }}>No</Act>
       <button class="btn slim main" onClick={() => { unlockVoice(); go(`/join/${g.code}`); }}>Join</button></div>)}</div>}
-    <button class="btn main wide" onClick={() => go("/new")}>New game</button>
-    <button class="btn wide" onClick={() => go("/practice")}>Practice alone</button>
+    <div class="stack"><button class="slab red" onClick={() => go("/new")}>New game</button>
+      <button class="slab green" onClick={() => go("/practice")}>Practice alone</button></div>
     <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) go(`/join/${code.trim().toUpperCase()}`); }}>
       <input class="field" placeholder="Game code" aria-label="Game code" maxLength={5} autocapitalize="characters" autocomplete="off" value={code} onInput={(e) => setCode(e.currentTarget.value)} />
       <button class="btn">Join</button></form>
@@ -65,7 +66,7 @@ export function NewGame({ me }: { me: string }) {
   const { friends } = useFriends(me);
   return <div class="page">
     <div class="row"><h1 class="grow">New game</h1><button class="btn slim" onClick={() => go("/")}>Cancel</button></div>
-    <Choice label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
+    <Choice big label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
     <Choice label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
     <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle>

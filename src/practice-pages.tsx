@@ -26,7 +26,7 @@ export function PracticeHome({ me }: { me: string }) {
       <button class="btn slim main" onClick={() => { unlockVoice(); go("/practice/play"); }}>Carry on</button></div>}
     <Choice label="Practise" value={c.kind} options={[["game", "Full game"], ["finish", "Finishes"]]} onPick={(kind) => set({ ...c, kind })} />
     {c.kind === "game" ? <>
-      <Choice label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(n) => set({ ...c, start: n })} />
+      <Choice big label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(n) => set({ ...c, start: n })} />
       <div class="stack"><Choice label="Against" value={c.against} options={[["none", "Nobody"], ["best", "My best leg"], ["sides", "Both sides"]]} onPick={(a) => set({ ...c, against: a })} />
         <p class="dim small">{c.against === "none" ? "Just you, counting down to zero." : c.against === "sides" ? "You throw for both sides, one turn each."
           : best ? `Your best ${c.start} took ${best.darts} darts. It plays again, dart for dart, and you try to beat it.` : `Finish a ${c.start} ${c.doubleOut ? "on a double" : "on anything"} first. Then you can play against it here.`}</p></div>
