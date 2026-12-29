@@ -3,7 +3,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import pairUrl from './assets/dart-tips.onnx?url';
-import oneUrl from './assets/dart-seen.onnx?url';
+import oneUrl from './assets/dart-count.onnx?url';
 import { ScorerCore, TRACK } from './scorer.ts';
 import { FLAT } from './tipNet.ts';
 
@@ -31,11 +31,11 @@ async function init() {
     return async (x: Float32Array) => {
       const t = performance.now(), r = await s.run({ [input]: new ort.Tensor('float32', x, [1, ch, FLAT, FLAT]) });
       spent.push(performance.now() - t);
-      return r.tips.data as Float32Array;
+      return { tips: r.tips.data as Float32Array, count: r.count?.data as Float32Array };
     };
   };
   const [pair, one] = await Promise.all([load(pairUrl, 'pair', 6), load(oneUrl, 'image', 3)]);
-  core = new ScorerCore(pair, (event, value) => post({ event, value }), one);
+  core = new ScorerCore(async (x) => (await pair(x)).tips, (event, value) => post({ event, value }), one);
   post({ ready: true });
 }
 

@@ -4,11 +4,13 @@ import { currentTurn, type GameState } from "../supabase/functions/game/engine.t
 import type { Play } from "./useGame";
 
 export const WAIT_S = 6;
+/** Below this the camera is too unsure of its count to say anything: above it, 96 in 100 test counts were right. */
+export const SURE = 0.8;
 export interface Seen { seen: number; sure: number }
 
 /** Compares the score with the darts the camera sees. A miss may or may not have stuck in the board, so it fits either way. */
 export function mismatch(s: GameState, c: Seen | null): string {
-  if (!c || c.sure < 0.6) return "";
+  if (!c || c.sure < SURE) return "";
   const darts = currentTurn(s).darts, hits = darts.filter((d) => d.m > 0).length, n = (k: number) => `${k} dart${k === 1 ? "" : "s"}`;
   // After a bust or a finish, further darts do not count.
   if (c.seen > darts.length && !s.turnOver) return `The camera sees ${n(c.seen)}, but ${darts.length} ${darts.length === 1 ? "is" : "are"} scored. Tap + to add one`;

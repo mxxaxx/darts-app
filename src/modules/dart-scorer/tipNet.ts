@@ -12,6 +12,13 @@ export interface Tip { /** board position in mm */ x: number; y: number; score: 
 /** Runs dart-tips.onnx on a 1x6xFLATxFLAT tensor; returns 1x3x(FLAT/2)x(FLAT/2). */
 export type RunTips = (input: Float32Array) => Promise<Float32Array>;
 
+/** Runs dart-count.onnx on one picture, 1x3xFLATxFLAT: tips as above, and how likely 0, 1, 2 or 3 darts are (4 log-odds). */
+export type RunBoard = (input: Float32Array) => Promise<{ tips: Float32Array; count: Float32Array }>;
+export function chances(count: Float32Array): number[] {
+  const top = Math.max(...count), e = Array.from(count, (v) => Math.exp(v - top)), sum = e.reduce((a, b) => a + b, 0);
+  return e.map((v) => v / sum);
+}
+
 /** Look straight at the board: undo perspective so 1 px is MM millimetres and the bull is in the middle. */
 export function flatten(im: Rgba, H: Mat3): Flat {
   const n = FLAT * FLAT, o = new Float32Array(3 * n), { width: w, height: h, data: d } = im;

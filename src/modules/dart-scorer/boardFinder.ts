@@ -142,23 +142,34 @@ export function contrast(P: Planes, H: Mat3): { L: number; C: number; white: num
 let seed = 1;
 const rnd = () => ((seed = (seed * 48271) % 2147483647) / 2147483647);
 
+/** Fit the rings around a possible bull. A bright surround spoils the idea of "coloured" for the whole picture, so look closer in too. */
 export function fromCentre(P: Planes, c: Point): { H: Mat3; score: number } | null {
+  let best: { H: Mat3; score: number } | null = null;
+  for (const part of [0.45, 0.25, 0.14]) {
+    const f = ringsAround(P, c, Math.min(P.w, P.h) * part);
+    if (f && (!best || f.score > best.score)) best = f;
+    if (best && best.score > 0.7) break;
+  }
+  return best;
+}
+function ringsAround(P: Planes, c: Point, near: number): { H: Mat3; score: number } | null {
   const N = 90, rays: Point[][] = [], rmax = Math.hypot(P.w, P.h);
   // Cream bristle and warm light read as slightly red, so "coloured" is relative to the strongest beds nearby.
-  const mags: number[] = [], near = Math.min(P.w, P.h) * 0.45;
+  const reds: number[] = [], greens: number[] = [];
   for (let k = 0; k < N; k++) for (let r = 8; r < near; r += 2) {
     const v = sample(P.C, P.w, P.h, c.x + r * Math.cos((k / N) * 2 * Math.PI), c.y + r * Math.sin((k / N) * 2 * Math.PI));
-    if (v === v) mags.push(Math.abs(v));
+    if (v === v) { reds.push(Math.max(0, v)); greens.push(Math.max(0, -v)); }
   }
-  mags.sort((a, b) => a - b);
-  const top = mags[Math.floor(mags.length * 0.96)] || 0, hi = Math.max(20, top * 0.55), lo = Math.max(14, top * 0.42);
+  const top = (a: number[], q: number) => a.sort((x, y) => x - y)[Math.floor(a.length * q)] || 0;
+  const red = top(reds, 0.97), green = top(greens, 0.97), lim = (t: number) => [Math.max(20, t * 0.55), Math.max(14, t * 0.42)];
+  const [redOn, redOff] = lim(red), [greenOn, greenOff] = lim(green);
   for (let k = 0; k < N; k++) {
     const a = (k / N) * 2 * Math.PI, dx = Math.cos(a), dy = Math.sin(a), pts: Point[] = [];
     let on = false;
     for (let r = 5; r < rmax; r += 0.75) {
       const v = sample(P.C, P.w, P.h, c.x + dx * r, c.y + dy * r);
       if (v !== v) break;
-      const now: boolean = Math.abs(v) > (on ? lo : hi);
+      const now: boolean = v > 0 ? v > (on ? redOff : redOn) : -v > (on ? greenOff : greenOn);
       if (on && !now) pts.push({ x: c.x + dx * r, y: c.y + dy * r });
       on = now;
     }

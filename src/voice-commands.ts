@@ -1,7 +1,7 @@
 // What a spoken command does. It only ever sends what a tap could send, so the same rules and fairness checks apply.
 import { apply, currentTurn, label, type Action, type GameState } from "../supabase/functions/game/engine.ts";
 import type { Heard } from "./modules/voice-control/grammar.ts";
-import type { Seen } from "./pull";
+import { SURE, type Seen } from "./pull";
 
 type Score = { s: number; m: number };
 /** A question that waits for an answer. */
@@ -37,7 +37,7 @@ const darts = (n: number) => `${n} dart${n === 1 ? "" : "s"}`;
 const show = (d: Score) => label(d.s, d.m);
 export const dartsOf = (s: GameState) => currentTurn(s).darts.map((d) => `${d.s}x${d.m}`).join(" ");
 /** The darts the camera is sure it sees. */
-const sees = (c: Seen | null) => (c && c.sure >= 0.6 ? c.seen : 0);
+const sees = (c: Seen | null) => (c && c.sure >= SURE ? c.seen : 0);
 /** After "no darts": how many darts the camera sees in the board after all, while an undo can still bring the score back. */
 export const stillThere = (s: GameState, undo: Undo | null, c: Seen | null) => (undo && undo.darts === "" && dartsOf(s) === "" ? sees(c) : 0);
 const run = (s: GameState, me: string, actions: Action[]) => actions.reduce((g, a) => apply(g, me, a).state, s);
