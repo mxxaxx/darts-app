@@ -39,6 +39,12 @@ try {
   await a.tap_("Fit board"); await calm("", "fitting the board adds nothing"); if (shots) await a.screenshot({ path: `${shots}/zoom2.png` });
   const k = await a.evaluate(() => cam.zoom); assert.ok(k > 1.6 && k < 2.6, `fit chose ${k}`);
   await at(5); await expectDarts("3", "first dart");
+  // the score is compared with the darts the camera counts: silent while they agree, a warning when they do not
+  const warn = a.locator(".warn[role=status]"), pick = (n) => a.locator(".pad").getByRole("button", { name: n, exact: true }).click();
+  await a.waitForTimeout(8000); assert.equal(await warn.count(), 0, "no warning while the score is right");
+  await a.getByRole("button", { name: "Add a missed dart" }).first().click(); await pick("9");
+  await a.getByText("The camera sees 1 dart, but 2 are scored").waitFor(); if (shots) await a.screenshot({ path: `${shots}/count.png` });
+  await a.locator(".darts button").nth(1).click(); await a.getByRole("button", { name: "No such dart" }).click(); await warn.waitFor({ state: "detached" });
   await a.tap_("Zoom out"); await calm("3", "zooming out with a dart in the board adds nothing");
   await a.tap_("Zoom in"); await calm("3", "zooming in with a dart in the board adds nothing");
   await at(8); await expectDarts("3 3", "second dart"); await at(11); await expectDarts("3 3 19", "third dart");

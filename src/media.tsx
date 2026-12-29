@@ -15,9 +15,10 @@ import { createZoomer, SIZE, type Zoomer } from "./zoom";
 // The scorer is the one big part, so it loads only when somebody turns the camera on.
 const loadScorer = () => import("./modules/dart-scorer/index.ts");
 
+const COUNT_MS = 4000;
 const pref = (k: string, d = true) => (localStorage.getItem(k) ?? (d ? "1" : "0")) === "1";
 const keep = (k: string, v: boolean) => localStorage.setItem(k, v ? "1" : "0");
-const caller = createVoiceCaller({
+export const caller = createVoiceCaller({
   packUrl: new URL("./voice/", document.baseURI).href,
   enabled: pref("voice"), mode: pref("eachdart") ? "darts-and-turns" : "turns-only",
 });
@@ -45,6 +46,8 @@ export interface Media {
   pull: Pull | null;
   /** Why the score and the darts in the board disagree, if they do. */
   wrong: string;
+  /** The darts the camera counts in the board, if it can. */
+  seen: Seen | null;
   zoom: number;
   zoomer: Zoomer | null;
   /** Zooms so that the board fills the picture. Missing until the board is found. */
@@ -67,6 +70,15 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   const { pull, pulled, thrown } = usePull(s, me, live, held);
   const [seen, setSeen] = useState<Seen | null>(null);
   count.current = seen;
+  // A dart typed in by hand may still be on its way to the count, so the two are compared once the score has been still for a while.
+  const [settled, setSettled] = useState(false), fresh = useRef(settled); fresh.current = settled;
+  const [speed, setSpeed] = useState<{ frame: number; network: number } | null>(null);
+  const darts = `${turnKey} ${cur.darts.map((d) => `${d.s}x${d.m}`).join()}`;
+  useEffect(() => {
+    fresh.current = false; setSettled(false);
+    const t = setTimeout(() => setSettled(true), COUNT_MS);
+    return () => clearTimeout(t);
+  }, [darts]);
   const cam = useRef(stream); cam.current = stream;
   const gone = useRef(false);
   const [zoomer, setZoomer] = useState<Zoomer | null>(null), [zoom, setZoom] = useState(1), [zooming, setZooming] = useState(false), [place, setPlace] = useState<{ x: number; y: number; r: number } | null>(null);
@@ -135,14 +147,15 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
       sc.on("lighting", (v) => setLight(v.ok ? "" : v.reason ?? "The light is too poor to score"));
       sc.on("framing", (v) => setFrame(v.ok ? "" : v.hint ?? "Move the phone to fit the whole board"));
       sc.on("dart", (d) => {
+        setSeen(null); // counted before this dart, and the scorer counts again now
         if (!myTurn()) return;
         thrown();
         if (!now.current.turnOver) live.send({ type: "dart", s: d.multiplier ? d.segment : 0, m: d.segment ? d.multiplier : 0, src: "c", conf: d.confidence });
       });
       // The count drops to nothing as the darts come out, so compare with the last one before that.
-      // The counting network is still being trained: today's scorer never sends this, so no warning shows yet.
-      sc.on("count" as never, ((v: Seen) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); }) as never);
-      sc.on("dartsRemoved", () => { if (myTurn()) pulled(mismatch(now.current, count.current)); setSeen(null); });
+      sc.on("count", (v) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); });
+      sc.on("speed", setSpeed);
+      sc.on("dartsRemoved", () => { if (myTurn()) pulled(fresh.current ? mismatch(now.current, count.current) : ""); setSeen(null); });
       sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
     }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
     return () => { off = true; scorer.current?.stop(); scorer.current = null; unsettled.current = false; setPlace(null); setBoard("loading"); setLight(""); setFrame(""); };
@@ -199,7 +212,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     else zoomer.set(zoom * grow);
   } : undefined;
   return {
-    pull, wrong: scoring && cur.p === me ? mismatch(s, seen) : "",
+    pull, seen, wrong: scoring && settled && cur.p === me ? mismatch(s, seen) : "",
     zoom, zoomer, fit,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,
@@ -207,6 +220,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     videoNote: !row.video || cur.p === me ? "" : peers[cur.p] === "unavailable" ? "Video cannot connect. Scores still update" : peers[cur.p] === "connected" && waited ? "Their camera is off" : "Connecting video…",
     settings: <div>
       <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>
+      {score && speed && <p class="small dim">Camera speed on this phone: {speed.frame} ms a picture, {speed.network} ms a dart check</p>}
       <Toggle on={say} set={(v) => { keep("voice", v); setSay(v); if (v) void caller.unlock(); caller.setEnabled(v); }}>Voice caller</Toggle>
       {say && <Toggle on={each} set={(v) => { keep("eachdart", v); setEach(v); caller.setMode(v ? "darts-and-turns" : "turns-only"); }}>Call every dart</Toggle>}
       {stream && <button class="btn slim" onClick={() => setStream(null)}>Turn off the camera</button>}</div>,

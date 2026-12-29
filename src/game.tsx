@@ -10,6 +10,7 @@ import { useGame, type Play } from "./useGame";
 import { Dartboard } from "./dartboard";
 import { fit, Show } from "./show";
 import { announce, MediaView, unlockVoice, useMedia } from "./media";
+import { MicButton, useVoice } from "./voice";
 
 /** Voice: say what changed since the last state. It sits above the board so that the winning leg is called too. */
 export function useCaller(s: GameState | null) {
@@ -80,7 +81,9 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   const [sheet, setSheet] = useState<"" | "history" | "menu">("");
   const [fix, setFix] = useState<{ turn: number; i: number } | null>(null);
   const [quit, setQuit] = useState(false), [byHand, setByHand] = useState(false);
-  const media = useMedia(row, s, me, live, sel !== null);
+  const [asking, setAsking] = useState(false);
+  const media = useMedia(row, s, me, live, sel !== null || asking);
+  const voice = useVoice(live, s, me, media, setAsking, solo);
 
   useEffect(() => { setSel(null); setMult(1); }, [s.leg, s.turns.length]);
   useEffect(() => {
@@ -107,7 +110,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   useEffect(() => { document.documentElement.dataset.turn = side; return () => { delete document.documentElement.dataset.turn; }; }, [side]);
   return <div class={`game ${side} ${cur.bust ? "lights-out" : ""} ${camera || !my ? "far" : ""}`} onClickCapture={unlockVoice}>
     <Show s={s} me={me} team={team} skip={GHOST} />
-    <div class="bar">{finish ? <span /> : <button onClick={() => setSheet("history")}>Throws</button>}<span>{live.offline ? "Reconnecting…" : solo ? solo.title : `Leg ${s.leg}, first to ${s.cfg.legsToWin}`}</span><button onClick={() => setSheet("menu")}>Menu</button></div>
+    <div class="bar">{finish ? <span /> : <button onClick={() => setSheet("history")}>Throws</button>}<span>{live.offline ? "Reconnecting…" : solo ? solo.title : `Leg ${s.leg}, first to ${s.cfg.legsToWin}`}</span><span class="ends"><MicButton v={voice} /><button onClick={() => setSheet("menu")}>Menu</button></span></div>
     <div class={`scores ${s.teams[1].length ? `s${cur.t}` : "one"}`}>{([0, 1] as const).filter((t) => s.teams[t].length).map((t) => <div key={t} class={`score ${cur.t === t ? "on" : ""}`}>
       <div class="who">{s.teams[t].map((q) => <span key={q} class={cur.p === q && s.teams[t].length > 1 ? "now" : ""}>{who(q, t)}</span>)}</div>
       <div class="n" key={s.left[t]} style={fit(s.left[t])}>{s.left[t]}</div>
@@ -119,7 +122,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart sum">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
     <div class={`note ${cur.bust ? "bust" : ""}`} aria-live="polite">{
-      cur.bust ? <><b>Bust.</b>{!finish && ` The score goes back to ${left}.`}</> : finish && s.turnOver ? cur.out ? <b>You got it!</b> : `Not this time, ${left} left` : cur.out ? <b>{sides ? `${who(cur.p, cur.t)} finished the leg` : my ? "You finished the leg!" : `${nameOf(cur.p)} finished the leg`}</b>
+      voice.line ? <span class={`heard ${voice.asking ? "ask" : ""}`}>{voice.line}</span> : cur.bust ? <><b>Bust.</b>{!finish && ` The score goes back to ${left}.`}</> : finish && s.turnOver ? cur.out ? <b>You got it!</b> : `Not this time, ${left} left` : cur.out ? <b>{sides ? `${who(cur.p, cur.t)} finished the leg` : my ? "You finished the leg!" : `${nameOf(cur.p)} finished the leg`}</b>
       : hint ? <>To finish: <b>{hint.join("  ")}</b></> : null}</div>
     {s.confirm ? <div class="wait">{cur.t !== team ? <div class="stack">
         <p>{nameOf(cur.p)} finished with a dart that was changed by hand. Was it right?</p>
@@ -147,6 +150,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
 
     {sheet === "menu" && <Sheet label="Menu" onClose={() => { setSheet(""); setQuit(false); }}><h1>Menu</h1>
       {media.settings}
+      {voice.settings}
       <button class="btn" onClick={() => go(solo ? "/practice" : "/")}>Leave for now</button>
       {solo ? <button class="btn" onClick={solo.end}>{finish ? "End practice" : "End practice, keep finished legs"}</button> : <>{quiet && <Act class="btn" onAct={async () => live.take(await gameOp({ op: "abandon", id: row.id }))}>End game, no result</Act>}
       {quit ? <button class="btn warn" onClick={() => live.send({ type: "resign" })}>Yes, give the win to the other side</button> : <button class="btn" onClick={() => setQuit(true)}>Resign</button>}</>}

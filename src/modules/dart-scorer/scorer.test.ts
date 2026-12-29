@@ -70,6 +70,13 @@ describe('ScorerCore', () => {
     await show(draw(1.1, [])); await show(draw(1.1, [A])); await show(draw(1.1, []));
     expect(got).toEqual(['locked', 'dart 20', 'dartsRemoved']);
   }, 60000);
+  it('counts the darts in the board, leaving out those there before the turn', async () => {
+    const got: number[] = [], one = async (x: Float32Array) => fakeNet([A, B])(new Float32Array([...new Float32Array(x.length), ...x]));
+    const core = new ScorerCore(fakeNet([A, B]), (e, v) => { if (e === 'count') got.push((v as { seen: number }).seen); }, one);
+    const show = async (im: ReturnType<typeof draw>, n = 40) => { for (let i = 0; i < n; i++) await core.frame(im, im, () => im); };
+    await show(draw(1.1, [A])); core.resetTurn(); await show(draw(1.1, [A])); await show(draw(1.1, [A, B]));
+    expect(got).toEqual([0, 0, 1]);
+  }, 60000);
   it('a zoom adds, loses and removes nothing', async () => {
     const { got, core, show } = setup();
     await show(draw(0.9, [])); await show(draw(0.9, [A]));
