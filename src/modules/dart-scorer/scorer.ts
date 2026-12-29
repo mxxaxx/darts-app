@@ -37,7 +37,7 @@ export class ScorerCore {
   private still = 0; private moved = true; private misses = 0; private steadyLook = 0;
   private lightKey = ''; private frameKey = '';
   private recent: number[] = [];
-  private busy = false; private odd = 0;
+  private busy = false; private odd = 0; private quiet = 0; private skipped = 0;
   private emit: Emit; private run: RunTips;
   constructor(run: RunTips, emit: Emit) { this.run = run; this.emit = emit; }
 
@@ -104,12 +104,18 @@ export class ScorerCore {
     const now = flatten(im, full.H);
     if (!this.ref) { this.ref = now; this.refSmall = tiny; if (!this.tips.length) this.empty = now; return; }
     const diff = changedSince(this.ref, now);
-    if (diff < 0.0006) { this.odd = 0; this.refSmall = tiny; return; }
+    // A dark dart on a dark bed changes very little, so anything visible at all goes to the network,
+    // but the same faint change is not asked about again and again.
+    const faint = changedSince(this.ref, now, 0.04);
+    if (faint < 0.00008 && diff < 0.0006) { this.odd = 0; this.quiet = 0; this.refSmall = tiny; return; }
+    const small = diff < 0.0006;
+    if (small && this.quiet > 0 && faint < this.quiet * 1.6 && ++this.skipped < 6) return;
+    this.skipped = 0;
     if (diff > 0.22) return; // someone is in front of the board
     // Pulled when every dart is seen to go, or the board looks far more like the empty one than like the last picture.
     // The network is the slow part, so it only runs for questions that are still open.
     const like = this.empty && this.tips.length ? [changedSince(this.empty, now), changedSince(this.empty, this.ref)] : null;
-    const bare = like !== null && like[0] < like[1] * 0.35 + 0.0004;
+    const bare = like !== null && like[1] > 0.0012 && like[0] < like[1] * 0.35;
     const gone = this.tips.length && !bare ? await newTips(this.run, now, this.ref) : [];
     const lost = gone.filter((t) => t.score > 0.3 && this.tips.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 12)).length;
     if (this.tips.length > 0 && (bare || lost >= this.tips.length)) { this.tips = []; this.max = 3; this.ref = now; this.refSmall = tiny; this.empty = now; this.emit('dartsRemoved', undefined); return; }
@@ -117,8 +123,10 @@ export class ScorerCore {
     if (this.tips.length >= this.max) return; // a turn is three darts; anything else is a hand or a pulled dart
     const added = await newTips(this.run, this.ref, now);
     // The second time a change will not explain itself, take the best weak candidate; its low confidence asks for a check.
-    const floor = this.odd >= 1 ? 0.12 : 0.3;
+    const floor = small ? 0.45 : this.odd >= 1 ? 0.2 : 0.3;
     const fresh = added.filter((t) => t.score > floor && !this.tips.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 3));
+    if (!fresh.length && small) { this.quiet = faint; return; }
+    this.quiet = 0;
     if (!fresh.length) {
       // Something changed for good but it is not a dart (light, a pulled dart nobody threw this turn): accept it.
       if (++this.odd >= 3) { this.odd = 0; this.ref = now; this.refSmall = tiny; }
