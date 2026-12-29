@@ -86,3 +86,8 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 .rating .big { font: 700 56px/1 var(--num); font-variant-numeric: tabular-nums; } .changes { display: flex; flex-wrap: wrap; gap: 8px; }
 .change { font: 700 17px/1 var(--num); font-variant-numeric: tabular-nums; padding: 6px 9px; border-radius: 8px; background: var(--panel2); } .change.up { color: var(--green-hi); } .change.down { color: #ff8d7e; }
+.media.own { touch-action: none; }
+.zoom { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; }
+.zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(20 22 15 / .8); font: 700 19px/1 var(--num); padding: 0 12px; }
+.zoom .fit { margin-left: auto; font-size: 16px; }
+.warn { margin: 0; padding: 8px 10px; border-radius: 10px; background: var(--amber); color: var(--bg); font-size: 14px; font-weight: 600; } .warn .btn { color: var(--sisal); flex: none; }
