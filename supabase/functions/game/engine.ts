@@ -307,6 +307,8 @@ export function checkout(left: number, darts: number, doubleOut: boolean): strin
   const setup: [number, number][] = [];
   for (const m of [3, 1, 2]) for (let s = 20; s >= 1; s--) setup.push([s, m]);
   setup.push([25, 1], [25, 2]);
+  // The dart before the double is easiest as a single; earlier darts go for a big treble.
+  const cost = (i: number, lastSetup: boolean) => (!lastSetup ? i : setup[i][1] === 1 ? i - 20 : i + 40);
   const pref = [20, 16, 18, 12, 8, 10, 14, 6, 4, 2, 19, 17, 15, 13, 11, 9, 7, 5, 3, 1];
   const finals: [number, number][] = pref.map((s) => [s, 2] as [number, number]);
   finals.push([25, 2]);
@@ -324,7 +326,7 @@ export function checkout(left: number, darts: number, doubleOut: boolean): strin
         return;
       }
       setup.forEach(([s, m], i) => {
-        if (rest - s * m >= (doubleOut ? 2 : 1)) walk(rest - s * m, [...path, [s, m]], rank + i);
+        if (rest - s * m >= (doubleOut ? 2 : 1)) walk(rest - s * m, [...path, [s, m]], rank + cost(i, path.length === n - 2));
       });
     };
     walk(left, [], 0);

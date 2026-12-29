@@ -135,6 +135,8 @@ describe("checkout hints", () => {
       expect(c!.at(-1)).toMatch(/^(D|Bull)/);
     }
     expect(checkout(171, 3, true)).toBeNull();
+    expect(checkout(41, 3, true)?.[0]).toMatch(/^\d+$/);
+    expect(checkout(170, 3, true)).toEqual(["T20", "T20", "Bull"]);
     expect(checkout(40, 1, true)).toEqual(["D20"]);
   });
 });
