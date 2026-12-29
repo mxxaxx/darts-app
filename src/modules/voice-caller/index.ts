@@ -8,11 +8,13 @@
 export type CallerEvent =
   /** segment: 1 to 20, 25 for bull, 0 for a miss. */
   | { type: "dart"; segment: number; multiplier: 1 | 2 | 3 }
-  /** remaining: pass it only when you want "You require ..." called. */
-  | { type: "turn"; total: number; remaining?: number }
-  | { type: "bust" }
+  /** left: what the thrower still needs, called as "441 left". */
+  | { type: "turn"; total: number; left?: number }
+  | { type: "bust"; left?: number }
+  /** "You require ...", for the player who throws next. Send it only when they can finish. */
+  | { type: "require"; left: number }
   | { type: "win" }
-  | { type: "correction"; total?: number };
+  | { type: "correction"; total?: number; left?: number };
 
 export type CallerMode = "darts-and-turns" | "turns-only";
 
@@ -37,8 +39,6 @@ export interface VoiceCaller {
   dispose(): void;
 }
 
-/** Scores of 170 or less that no three darts can finish on a double. */
-const NO_FINISH = new Set([169, 168, 166, 165, 163, 162, 159]);
 /** A call this late would confuse more than help. */
 const STALE_MS = 8_000;
 const GAP_S = 0.04;
@@ -52,6 +52,7 @@ interface Call {
 /** The clips for one event. Exported for tests. */
 export function clipsFor(event: CallerEvent): string[] {
   const whole = (n: number, min: number, max: number) => Number.isInteger(n) && n >= min && n <= max;
+  const left = (n?: number) => (n !== undefined && whole(n, 1, 501) ? [`l${n}`] : []);
   switch (event.type) {
     case "dart": {
       const { segment, multiplier } = event;
@@ -60,18 +61,18 @@ export function clipsFor(event: CallerEvent): string[] {
       if (!whole(segment, 1, 20) || !whole(multiplier, 1, 3)) return [];
       return [`${"sdt"[multiplier - 1]}${segment}`];
     }
-    case "turn": {
-      if (!whole(event.total, 0, 180)) return [];
-      const left = event.remaining;
-      const finish = left !== undefined && whole(left, 2, 170) && !NO_FINISH.has(left);
-      return finish ? [`n${event.total}`, "require", `n${left}`] : [`n${event.total}`];
-    }
+    case "turn":
+      return whole(event.total, 0, 180) ? [`n${event.total}`, ...left(event.left)] : [];
     case "bust":
-      return ["bust"];
+      return ["bust", ...left(event.left)];
+    case "require":
+      return whole(event.left, 1, 180) ? ["require", `n${event.left}`] : [];
     case "win":
       return ["win"];
     case "correction":
-      return event.total !== undefined && whole(event.total, 0, 180) ? ["correction", `n${event.total}`] : ["correction"];
+      return event.total !== undefined && whole(event.total, 0, 180)
+        ? ["correction", `n${event.total}`, ...left(event.left)]
+        : ["correction"];
   }
 }
 
