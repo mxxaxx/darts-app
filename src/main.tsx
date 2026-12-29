@@ -1,8 +1,8 @@
 import "./style.css";
 import { render } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useErrorBoundary, useState } from "preact/hooks";
 import type { Session } from "@supabase/supabase-js";
-import { db, gameOp, googleEnabled, setName, signUp } from "./api";
+import { db, gameOp, liveChannel, googleEnabled, setName, signUp } from "./api";
 import { Friends, Home, Me, NewGame, Rankings } from "./pages";
 import { GameScreen } from "./game";
 import { PracticeGame, PracticeHome } from "./practice-pages";
@@ -41,9 +41,9 @@ function SignIn() {
 }
 
 function PickName({ id, done }: { id: string; done: (n: string) => void }) {
-  const [n, set] = useState("");
+  const [text, set] = useState(""), n = text.trim();
   return <div class="page"><h1>Pick a player name</h1><p class="dim">Friends use it to find you. Letters, numbers and _, 3 to 16 long.</p>
-    <input class="field" autocapitalize="off" autocomplete="off" maxLength={16} aria-label="Player name" value={n} onInput={(e) => set(e.currentTarget.value)} />
+    <input class="field" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck={false} maxLength={17} aria-label="Player name" value={text} onInput={(e) => set(e.currentTarget.value)} />
     <Act class="btn main wide" disabled={!/^\w{3,16}$/.test(n)} onAct={async () => {
       const { error } = await db.from("profiles").update({ username: n }).eq("id", id);
       if (error) throw new Error(error.code === "23505" ? "That name is taken" : error.message);
@@ -70,13 +70,16 @@ function App() {
   }, []);
   useEffect(() => {
     if (!me) { setMyName(undefined); return; }
+    // The name from last time opens the app at once; the server's answer follows.
+    const known = localStorage.getItem(`name.${me}`);
+    if (known) { setName(me, known); setMyName(known); }
     let live = true;
     const load = async () => {
       const { data, error } = await db.from("profiles").select("username").eq("id", me).maybeSingle();
       if (!live) return;
-      if (error) { toast("No connection. Trying again"); setTimeout(load, 3000); return; }
+      if (error) { if (!known) toast("No connection. Trying again"); setTimeout(load, 3000); return; }
       if (!data) { db.auth.signOut(); return; }
-      if (data.username) setName(me, data.username);
+      if (data.username) { setName(me, data.username); localStorage.setItem(`name.${me}`, data.username); }
       setMyName(data.username);
       const after = sessionStorage.getItem("after");
       if (after) { sessionStorage.removeItem("after"); if (!location.hash) location.hash = after; }
@@ -85,8 +88,12 @@ function App() {
     const count = () => db.from("friendships").select("requester", { count: "exact", head: true }).eq("addressee", me).eq("accepted", false)
       .then(({ count: c }) => live && setAsks(c ?? 0));
     count();
-    const ch = db.channel("asks").on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, () => { count(); dispatchEvent(new Event("friends")); }).subscribe();
-    return () => { live = false; db.removeChannel(ch); };
+    const changed = () => { count(); dispatchEvent(new Event("friends")); };
+    const ch = liveChannel("asks").on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, changed).subscribe();
+    // iPhone drops live updates while the phone sleeps.
+    const wake = () => document.visibilityState === "visible" && changed();
+    document.addEventListener("visibilitychange", wake);
+    return () => { live = false; document.removeEventListener("visibilitychange", wake); db.removeChannel(ch); };
   }, [me]);
 
   if (session === undefined || (me && name === undefined)) return <div class="page"><p class="dim">Loading…</p></div>;
@@ -108,4 +115,9 @@ function Join({ code }: { code: string }) {
   }, [code]);
   return <div class="page"><h1>{err ? "Could not join" : "Joining…"}</h1>{err && <><p>{err}</p><button class="btn" onClick={() => go("/")}>Back to Play</button></>}</div>;
 }
-render(<><App /><Toasts /></>, document.getElementById("app")!);
+/** If a screen breaks, offer a way on. The game itself is safe on the server. */
+function Safe() {
+  const [broken] = useErrorBoundary((e) => console.error(e));
+  return broken ? <div class="page"><h1>Something went wrong</h1><p class="dim">Your game is saved. Open the app again to carry on.</p><button class="btn main" onClick={() => location.reload()}>Open again</button></div> : <App />;
+}
+render(<><Safe /><Toasts /></>, document.getElementById("app")!);

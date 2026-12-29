@@ -218,7 +218,8 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
 
   switch (a.type) {
     case "dart": {
-      mine(); free(); okDart(a.s, a.m);
+      // A dart can land while the other side asks for a correction, so that must not lose it.
+      mine(); okDart(a.s, a.m);
       if (g.turnOver) fail("This turn is over");
       const d: Dart = { s: a.s, m: a.m, src: a.src === "c" ? "c" : "m" };
       if (typeof a.conf === "number") d.conf = Math.round(a.conf * 100) / 100;

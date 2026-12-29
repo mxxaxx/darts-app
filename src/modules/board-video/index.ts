@@ -24,8 +24,14 @@ export interface StatusEvent {
   playerId: string;
   status: PeerStatus;
 }
+export interface FlowEvent {
+  playerId: string;
+  /** Whether pictures are arriving. A connected player with the camera off sends none. */
+  flowing: boolean;
+}
 interface Events {
   remote: RemoteEvent;
+  flow: FlowEvent;
   status: StatusEvent;
 }
 
@@ -85,6 +91,10 @@ interface Peer {
   chain: Promise<void>;
   /** Runs encoder changes one at a time, so the last one wins. */
   sendChain: Promise<void>;
+  /** Pictures received so far, and when the last one came. */
+  frames: number;
+  frameAt: number;
+  flowing: boolean;
   closed: boolean;
 }
 
@@ -94,6 +104,7 @@ export const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
 
 const MAX_PEERS = 3;
 const HELLO_EVERY_MS = 20_000;
+const FLOW_STOPPED_MS = 2_500;
 const ICE_REFRESH_MS = 60 * 60_000;
 const PROFILES = {
   normal: { longEdge: 640, fps: 15, bitrate: 500_000 },
@@ -112,11 +123,13 @@ export function createBoardVideo(options: BoardVideoOptions): BoardVideo {
   let unsubscribe: (() => void) | null = null;
   let helloTimers: ReturnType<typeof setTimeout>[] = [];
   let helloInterval: ReturnType<typeof setInterval> | undefined;
+  let flowInterval: ReturnType<typeof setInterval> | undefined;
   let iceServers: RTCIceServer[] = DEFAULT_ICE_SERVERS;
   let iceFetchedAt = 0;
   const peers = new Map<string, Peer>();
   const listeners: { [K in keyof Events]: Set<(value: Events[K]) => void> } = {
     remote: new Set(),
+    flow: new Set(),
     status: new Set(),
   };
 
@@ -163,6 +176,27 @@ export function createBoardVideo(options: BoardVideoOptions): BoardVideo {
     if (peer.status === status) return;
     peer.status = status;
     emit("status", { playerId: peer.id, status });
+  }
+
+  function setFlowing(peer: Peer, flowing: boolean) {
+    if (peer.flowing === flowing) return;
+    peer.flowing = flowing;
+    emit("flow", { playerId: peer.id, flowing });
+  }
+
+  /** Counted from the connection itself, because a <video> cannot say that nothing is coming. */
+  async function checkFlow(peer: Peer) {
+    if (peer.pc.connectionState !== "connected") return;
+    let frames = peer.frames;
+    (await peer.pc.getStats()).forEach((s) => {
+      if (s.type === "inbound-rtp" && s.kind === "video") frames = s.framesDecoded ?? s.framesReceived ?? s.packetsReceived ?? 0;
+    });
+    if (peer.closed) return;
+    if (frames !== peer.frames) {
+      peer.frames = frames;
+      peer.frameAt = Date.now();
+      setFlowing(peer, true);
+    } else if (Date.now() - peer.frameAt > FLOW_STOPPED_MS) setFlowing(peer, false);
   }
 
   function videoTrack() {
@@ -226,6 +260,9 @@ export function createBoardVideo(options: BoardVideoOptions): BoardVideo {
       pendingOut: [],
       chain: Promise.resolve(),
       sendChain: Promise.resolve(),
+      frames: 0,
+      frameAt: 0,
+      flowing: false,
       closed: false,
     };
     peers.set(id, peer);
@@ -264,6 +301,7 @@ export function createBoardVideo(options: BoardVideoOptions): BoardVideo {
     peer.pc.onicecandidate = peer.pc.ontrack = peer.pc.onconnectionstatechange = null;
     peer.pc.close(); // does not stop the shared camera track
     if (peers.get(peer.id) === peer) peers.delete(peer.id);
+    setFlowing(peer, false);
     emit("remote", { playerId: peer.id, stream: null });
     if (status) setStatus(peer, status);
   }
@@ -461,6 +499,10 @@ export function createBoardVideo(options: BoardVideoOptions): BoardVideo {
       // Repeated in case the channel was not ready or the message was lost.
       helloTimers = [1_500, 5_000].map((ms) => setTimeout(() => hello(), ms));
       helloInterval = setInterval(() => hello(), HELLO_EVERY_MS);
+      flowInterval = setInterval(() => {
+        // Nobody else sends while this phone's player throws.
+        if (thrower !== selfId) for (const peer of peers.values()) checkFlow(peer).catch(() => {});
+      }, 500);
     },
 
     stop() {
@@ -469,6 +511,7 @@ export function createBoardVideo(options: BoardVideoOptions): BoardVideo {
       running = false;
       helloTimers.forEach(clearTimeout);
       clearInterval(helloInterval);
+      clearInterval(flowInterval);
       unsubscribe?.();
       unsubscribe = null;
       document.removeEventListener("visibilitychange", onWake);

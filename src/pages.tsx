@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
-import { db, gameOp, loadNames, nameOf, type Game } from "./api";
+import { db, gameOp, liveChannel, loadNames, nameOf, type Game } from "./api";
 import { unlockVoice } from "./media";
 import { Act, Choice, go, toast, Toggle } from "./ui";
 
@@ -33,7 +33,7 @@ export function Home({ me }: { me: string }) {
   };
   useEffect(() => {
     load();
-    const ch = db.channel("home").on("postgres_changes", { event: "*", schema: "public", table: "games" }, load).subscribe();
+    const ch = liveChannel("home").on("postgres_changes", { event: "*", schema: "public", table: "games" }, load).subscribe();
     const wake = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", wake);
     return () => { db.removeChannel(ch); document.removeEventListener("visibilitychange", wake); };

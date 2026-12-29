@@ -7,7 +7,7 @@
 import { apply, bedCertainty, inv, R, scaled, scoreAt, type Mat3 } from './geometry.ts';
 import { contrast, findBoard, patternScore, planes, refine, type BoardFit, type Rings } from './boardFinder.ts';
 import { type Rgba } from './image.ts';
-import { changed, FLAT, flatten, matchExposure, newTips, type Flat, type RunTips } from './tipNet.ts';
+import { changedSince, FLAT, flatten, newTips, type Flat, type RunTips } from './tipNet.ts';
 
 export interface DartEvent { segment: number; multiplier: 0 | 1 | 2 | 3; confidence: number; /** where it landed, mm from the bull, x right, y down */ x: number; y: number }
 export interface ScorerEvents {
@@ -32,6 +32,7 @@ export class ScorerCore {
   private refSmall: Flat | null = null; // the same moment as seen in the small tracking picture
   private empty: Flat | null = null; // board without darts, once known
   private tips: { x: number; y: number }[] = [];
+  private max = 3; // darts this turn can still bring in all
   private prev: Flat | null = null;
   private still = 0; private moved = true; private misses = 0; private steadyLook = 0;
   private lightKey = ''; private frameKey = '';
@@ -41,7 +42,9 @@ export class ScorerCore {
   constructor(run: RunTips, emit: Emit) { this.run = run; this.emit = emit; }
 
   /** Player's turn begins. Darts still in the board become part of the background. */
-  resetTurn(): void { this.empty = this.tips.length ? null : this.ref; this.tips = []; this.moved = true; this.still = 0; this.odd = 0; }
+  resetTurn(): void { this.empty = this.tips.length ? null : this.ref; this.tips = []; this.max = 3; this.moved = true; this.still = 0; this.odd = 0; }
+  /** One of the darts was not a dart, so the turn has one more to come. */
+  expectMore(): void { this.max++; }
   get board(): { H: Mat3; rings: Rings } | null { return this.fit; }
 
   /** `small` is the frame scaled down to about 480 px, `size` the full frame's size, `full` fetches the full frame when needed. */
@@ -80,7 +83,7 @@ export class ScorerCore {
 
     // Motion is judged on the flattened board, so a moving phone alone does not count as a throw.
     const now = flatten(small, coarse.H);
-    const motion = this.prev ? changed(matchExposure(this.prev, now), now) : 1;
+    const motion = this.prev ? changedSince(this.prev, now) : 1;
     this.prev = now;
     // What counts as movement depends on this phone's usual shake and grain.
     const usual = [...this.recent].sort((a, b) => a - b)[this.recent.length >> 1] ?? 0;
@@ -88,7 +91,7 @@ export class ScorerCore {
     if (motion > Math.min(0.03, Math.max(0.003, usual * 1.8))) { this.still = 0; this.moved = true; return; }
     this.still++;
     // Look when the settled board differs from the last scored one, and now and then regardless.
-    if (this.still >= 2 && !this.moved && this.refSmall && changed(matchExposure(this.refSmall, now), now) > 0.0007) this.steadyLook += 2;
+    if (this.still >= 2 && !this.moved && this.refSmall && changedSince(this.refSmall, now) > 0.0007) this.steadyLook += 2;
     if (this.still < 2 || (!this.moved && ++this.steadyLook < (this.odd ? 2 : 6))) return;
     this.moved = false; this.steadyLook = 0;
     await this.look(grab(), H, now);
@@ -100,26 +103,28 @@ export class ScorerCore {
     this.fit = full;
     const now = flatten(im, full.H);
     if (!this.ref) { this.ref = now; this.refSmall = tiny; if (!this.tips.length) this.empty = now; return; }
-    const diff = changed(matchExposure(this.ref, now), now);
+    const diff = changedSince(this.ref, now);
     if (diff < 0.0006) { this.odd = 0; this.refSmall = tiny; return; }
     if (diff > 0.22) return; // someone is in front of the board
-    const [added, gone] = [await newTips(this.run, this.ref, now), this.tips.length ? await newTips(this.run, now, this.ref) : []];
+    // Pulled when every dart is seen to go, or the board looks far more like the empty one than like the last picture.
+    // The network is the slow part, so it only runs for questions that are still open.
+    const like = this.empty && this.tips.length ? [changedSince(this.empty, now), changedSince(this.empty, this.ref)] : null;
+    const bare = like !== null && like[0] < like[1] * 0.35 + 0.0004;
+    const gone = this.tips.length && !bare ? await newTips(this.run, now, this.ref) : [];
+    const lost = gone.filter((t) => t.score > 0.3 && this.tips.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 12)).length;
+    if (this.tips.length > 0 && (bare || lost >= this.tips.length)) { this.tips = []; this.max = 3; this.ref = now; this.refSmall = tiny; this.empty = now; this.emit('dartsRemoved', undefined); return; }
+    if (lost) return; // darts are being pulled: wait until the board is clear
+    if (this.tips.length >= this.max) return; // a turn is three darts; anything else is a hand or a pulled dart
+    const added = await newTips(this.run, this.ref, now);
     // The second time a change will not explain itself, take the best weak candidate; its low confidence asks for a check.
     const floor = this.odd >= 1 ? 0.12 : 0.3;
     const fresh = added.filter((t) => t.score > floor && !this.tips.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 3));
-    const lost = gone.filter((t) => t.score > 0.3 && this.tips.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 12)).length;
-    // Pulled when every dart is seen to go, or the board looks far more like the empty one than like the last picture.
-    const like = this.empty && this.tips.length ? [changed(matchExposure(this.empty, now), now), changed(matchExposure(this.empty, this.ref), this.ref)] : null;
-    const cleared = this.tips.length > 0 && (lost >= this.tips.length || (like !== null && like[0] < like[1] * 0.35 + 0.0004));
-    if (cleared) { this.tips = []; this.ref = now; this.refSmall = tiny; this.empty = now; this.emit('dartsRemoved', undefined); return; }
-    if (lost) return; // darts are being pulled: wait until the board is clear
-    if (this.tips.length >= 3) return; // a turn is three darts; anything else is a hand or a pulled dart
     if (!fresh.length) {
       // Something changed for good but it is not a dart (light, a pulled dart nobody threw this turn): accept it.
       if (++this.odd >= 3) { this.odd = 0; this.ref = now; this.refSmall = tiny; }
       return;
     }
-    for (const t of throwOf(fresh).slice(0, 3 - this.tips.length)) {
+    for (const t of throwOf(fresh).slice(0, this.max - this.tips.length)) {
       this.tips.push({ x: t.x, y: t.y });
       const s = scoreAt(t.x, t.y, full.rings), sure = bedCertainty(t.x, t.y, 1.6, full.rings);
       this.emit('dart', { ...s, x: t.x, y: t.y, confidence: Math.min(1, t.score * 1.5) * sure });

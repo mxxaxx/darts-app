@@ -37,23 +37,30 @@ export function flatten(im: Rgba, H: Mat3): Flat {
 
 /** Even out exposure changes between the two pictures, one gain per colour from the board's median ratio. */
 export function matchExposure(before: Flat, after: Flat): Flat {
-  const n = FLAT * FLAT, o = new Float32Array(before.length);
-  for (let c = 0; c < 3; c++) {
+  const n = FLAT * FLAT, o = new Float32Array(before.length), gain = gains(before, after);
+  for (let c = 0; c < 3; c++) { const g = gain[c]; for (let i = c * n; i < (c + 1) * n; i++) o[i] = Math.min(1, before[i] * g); }
+  return o;
+}
+function gains(before: Flat, after: Flat): number[] {
+  const n = FLAT * FLAT;
+  return [0, 1, 2].map((c) => {
     const q: number[] = [];
     for (let i = c * n; i < (c + 1) * n; i += 37) if (before[i] > 0.12 && after[i] > 0.05 && before[i] < 0.97) q.push(after[i] / before[i]);
     q.sort((a, b) => a - b);
-    const g = q.length > 50 ? Math.max(0.4, Math.min(2.5, q[q.length >> 1])) : 1;
-    for (let i = c * n; i < (c + 1) * n; i++) o[i] = Math.min(1, before[i] * g);
-  }
-  return o;
+    return q.length > 50 ? Math.max(0.4, Math.min(2.5, q[q.length >> 1])) : 1;
+  });
 }
 
 /** Share of the board that differs clearly between two flattened pictures. Averages 4x4 px, so grain and bristle do not count. */
-export function changed(a: Flat, b: Flat, level = 0.09): number {
-  const n = FLAT * FLAT; let c = 0, t = 0;
+export function changedSince(before: Flat, after: Flat, level = 0.09): number {
+  // Runs on every camera frame, so exposure is evened out on the fly instead of in a copy.
+  const n = FLAT * FLAT, a = before, b = after, [gr, gg, gb] = gains(before, after); let c = 0, t = 0;
   for (let y = 24; y < FLAT - 24; y += 4) for (let x = 24; x < FLAT - 24; x += 4) {
     let r = 0, g = 0, u = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const p = (y + j) * FLAT + x + i; r += a[p] - b[p]; g += a[n + p] - b[n + p]; u += a[2 * n + p] - b[2 * n + p]; }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) {
+      const p = (y + j) * FLAT + x + i, ar = a[p] * gr, ag = a[n + p] * gg, ab = a[2 * n + p] * gb;
+      r += (ar > 1 ? 1 : ar) - b[p]; g += (ag > 1 ? 1 : ag) - b[n + p]; u += (ab > 1 ? 1 : ab) - b[2 * n + p];
+    }
     t++;
     if ((Math.abs(r) + Math.abs(g) + Math.abs(u)) / 48 > level) c++;
   }

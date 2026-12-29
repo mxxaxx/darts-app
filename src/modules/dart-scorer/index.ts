@@ -13,22 +13,26 @@ export interface DartScorer {
   stop(): void;
   /** Call when the player's own turn begins. */
   resetTurn(): void;
+  /** Look less often while somebody else throws, to save battery and heat. */
+  setIdle(idle: boolean): void;
+  /** The player took back a dart that was not one, so the turn has one more to come. */
+  expectMore(): void;
   on<K extends keyof ScorerEvents>(event: K, cb: (value: ScorerEvents[K]) => void): () => void;
 }
 
 /** Shortest gap between two looks at the camera. */
-const GAP = 110;
+const GAP = 110, IDLE_GAP = 800;
 
 export function createDartScorer(video: HTMLVideoElement): DartScorer {
   const subs = new Map<string, Set<(v: never) => void>>();
-  let worker: Worker | null = null, timer = 0, inFlight = false, last = 0;
+  let worker: Worker | null = null, timer = 0, inFlight = false, last = 0, gap = GAP;
   const emit = (event: string, value: unknown) => subs.get(event)?.forEach((cb) => cb(value as never));
 
   const tick = async () => {
     if (!worker) return;
     timer = window.setTimeout(tick, 40);
     const now = performance.now();
-    if (inFlight || now - last < GAP || video.readyState < 2 || !video.videoWidth || document.hidden) return;
+    if (inFlight || now - last < gap || video.readyState < 2 || !video.videoWidth || document.hidden) return;
     inFlight = true; last = now;
     const w = worker;
     try {
@@ -54,6 +58,8 @@ export function createDartScorer(video: HTMLVideoElement): DartScorer {
       w.postMessage({ init: true });
     }),
     stop() { clearTimeout(timer); worker?.terminate(); worker = null; inFlight = false; },
+    setIdle(idle) { gap = idle ? IDLE_GAP : GAP; },
+    expectMore() { worker?.postMessage({ more: true }); },
     resetTurn() { worker?.postMessage({ reset: true }); },
     on(event, cb) {
       const set = subs.get(event) ?? new Set(); subs.set(event, set); set.add(cb as (v: never) => void);
