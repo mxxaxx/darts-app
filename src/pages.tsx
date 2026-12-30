@@ -2,7 +2,6 @@ import { useEffect, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, type Game } from "./api";
 import { Dartboard, T20 } from "./dartboard";
-import { unlockVoice } from "./media";
 import { Act, Choice, go, toast, Toggle } from "./ui";
 
 interface Friend { requester: string; addressee: string; accepted: boolean }
@@ -46,7 +45,7 @@ export function Home({ me }: { me: string }) {
     {asks.length > 0 && <div class="stack"><h2>Invites</h2>{asks.map((g) => <div class="card row" key={g.id}>
       <div class="grow"><b>{nameOf(g.host)}</b><div class="dim small">{describe(g.cfg)}</div></div>
       <Act class="btn slim" onAct={async () => { await gameOp({ op: "decline", id: g.id }); load(); }}>No</Act>
-      <button class="btn slim main" onClick={() => { unlockVoice(); go(`/join/${g.code}`); }}>Join</button></div>)}</div>}
+      <button class="btn slim main" onClick={() => go(`/join/${g.code}`)}>Join</button></div>)}</div>}
     <div class="stack"><button class="slab red" onClick={() => go("/new")}>New game</button>
       <button class="slab green" onClick={() => go("/practice")}>Practice alone</button></div>
     <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) go(`/join/${code.trim().toUpperCase()}`); }}>
@@ -61,7 +60,6 @@ export function Home({ me }: { me: string }) {
 
 export function NewGame({ me }: { me: string }) {
   const [c, set] = useState<Config>(() => ({ start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, ...JSON.parse(localStorage.getItem("cfg") ?? "{}") }));
-  const [video, setVideo] = useState(localStorage.getItem("video") === "1");
   const [picked, pick] = useState<string[]>([]);
   const { friends } = useFriends(me);
   return <div class="page">
@@ -69,13 +67,11 @@ export function NewGame({ me }: { me: string }) {
     <Choice big label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
     <Choice label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
-    <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle>
-      <Toggle on={video} set={setVideo}>Live video of the board</Toggle>
-      {video && <p class="dim small">Only the person throwing is shown, without sound. Phones connect directly, so players could see each other's IP address.</p>}</div>
+    <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle></div>
     {friends.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={friends} picked={picked} set={pick} /></div>}
     <Act class="btn main wide" onAct={async () => {
-      localStorage.setItem("cfg", JSON.stringify(c)); localStorage.setItem("video", video ? "1" : "0");
-      const g = await gameOp({ op: "create", cfg: c, video, invite: picked });
+      localStorage.setItem("cfg", JSON.stringify(c));
+      const g = await gameOp({ op: "create", cfg: c, invite: picked });
       location.replace(`#/game/${g.id}`);
     }}>Create game</Act></div>;
 }
@@ -128,5 +124,5 @@ export function Me({ me, name }: { me: string; name: string }) {
       {box(s.t180, "180s")}{box(s.t140, "140 or more")}{box(s.t100, "100 or more")}{box(s.hi_out || "–", "highest finish")}{box(s.best_leg ?? "–", "fewest darts in a leg")}</div>
       : s === null && <p class="dim">Your stats appear after your first finished game.</p>}
     <button class="btn wide" onClick={() => db.auth.signOut()}>Sign out</button>
-    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee, and on changed photos from <a style="color:inherit" href="https://universe.roboflow.com">Roboflow Universe</a>: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip and jonas-workspace-lm7ia/dart-pose-v6 (all <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Caller voice made with Kokoro-82M.</p></div>;
+    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee, and on changed photos from <a style="color:inherit" href="https://universe.roboflow.com">Roboflow Universe</a>: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip and jonas-workspace-lm7ia/dart-pose-v6 (all <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p></div>;
 }

@@ -3,8 +3,8 @@
 import { apply, checkout, label, newGame, value, type Action, type Dart, type GameState } from "../supabase/functions/game/engine.ts";
 
 type D = Pick<Dart, "s" | "m">;
-/** What to throw at. `s` and `m` name one bed, for the keypad and the caller; `m` is left out when any part counts. */
-export interface Aim { text: string; task: string; s?: number; m?: number; require?: number }
+/** What to throw at. `s` and `m` name one bed, for the keypad; `m` is left out when any part counts. */
+export interface Aim { text: string; task: string; s?: number; m?: number }
 export interface View {
   aim: Aim;
   score: number;
@@ -67,7 +67,7 @@ const shanghai = (x: X, d: D, s: number) => {
   if (d.m && d.s === s) { hit(x, value(d)); x.beds |= 1 << d.m; if (x.beds === 14) { x.score += 100; x.beds = 0; } }
 };
 const outs = (o: { turns: number; darts?: number; next: (x: X, out: boolean) => void }) => ({
-  aim: (x: X): Aim => ({ text: String(x.left), task: !x.left ? "Finished" : x.left === x.seq[x.i] ? `Finish ${x.left}` : `Finish ${x.seq[x.i]}, ${x.left} left`, require: x.left }),
+  aim: (x: X): Aim => ({ text: String(x.left), task: !x.left ? "Finished" : x.left === x.seq[x.i] ? `Finish ${x.left}` : `Finish ${x.seq[x.i]}, ${x.left} left` }),
   dart(x: X, d: D) {
     x.used++; x.hits++;
     x.left -= value(d);
@@ -115,7 +115,7 @@ export const DRILLS: Drill[] = [
     aim: (x) => ({ text: String(x.score), task: "Score all you can" }), dart: (x, d) => hit(x, value(d)), end: (x) => { x.over = ++x.i >= 8; } },
   { id: "ladder", name: "The ladder", group: "Scoring", line: "Every turn has to beat a higher score", size: "until you lose your lives", unit: "points",
     how: "Score at least 20 with your first three darts, then 25, 30 and so on, 5 more each time. Fall short and you lose one of your three lives and try the same step again. Your result is the highest step you reached.",
-    start: { lives: 3, i: 20 }, aim: (x) => ({ text: `${x.i}+`, task: `Score ${x.i} or more`, require: x.i }), dart: (x, d) => { x.hits += value(d); },
+    start: { lives: 3, i: 20 }, aim: (x) => ({ text: `${x.i}+`, task: `Score ${x.i} or more` }), dart: (x, d) => { x.hits += value(d); },
     end: (x) => { if (x.hits >= x.i) { x.score = x.i; x.i += 5; } else x.lives--; x.over = !x.lives || x.i > 180; }, note: hearts },
   { id: "bull30", name: "Thirty at the bull", group: "Scoring", line: "Thirty darts at the middle", size: "30 darts", turns: 10, unit: "points",
     how: "Throw thirty darts at the bull. The bull is worth 2 points and the outer bull 1.",
@@ -165,7 +165,7 @@ export const DRILLS: Drill[] = [
   { id: "dragon", name: "Chase the dragon", group: "All-round", line: "Treble 10 up to treble 20, then the bull", size: "for strong players",
     how: "Hit treble 10, then treble 11, and so on up to treble 20. Then the outer bull, and last the bull. Stay on each until you hit it. The fewer darts, the better.",
     ...race([...up(10, 20).map((n) => on(n, 3)), on(25, 1), on(25, 2)]) },
-  { id: "called", name: "Called shots", group: "All-round", line: "The caller names a target, you hit it", size: "30 darts", turns: 10, unit: "points",
+  { id: "called", name: "Called shots", group: "All-round", line: "A different target every turn", size: "30 darts", turns: 10, unit: "points",
     how: "Each turn names one spot on the board, and you have three darts at it. A single is worth 1 point a hit, a double 2, a treble or the bull 3.",
     seq: (r) => shuffle([1, 2, 3].flatMap((m) => up(1, 20).map((s) => s * 10 + m)).concat(252), 10, r),
     aim: (x) => on(Math.floor(x.seq[x.i] / 10), x.seq[x.i] % 10), dart: (x, d) => { const c = x.seq[x.i]; if (d.s * 10 + d.m === c) hit(x, c === 252 ? 3 : d.m); }, end: (x) => { x.over = ++x.i >= 10; } },

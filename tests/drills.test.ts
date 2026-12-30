@@ -1,8 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { currentTurn, type Action } from "../supabase/functions/game/engine";
 import { DRILLS, drillOf, run } from "../src/drills";
-import { diffDrill } from "../src/events";
-import { clipsFor } from "../src/modules/voice-caller";
 import { begin, endCurrent, loadBook, LocalGame, start, type Setup } from "../src/practice";
 import { command } from "../src/voice-commands";
 
@@ -74,7 +72,7 @@ it("halve it, golf, JDC, Shanghai, cricket, bull and the rest", () => {
   expect(go("countup", Array(8).fill([d(20, 3), d(20, 3), d(20, 3)]))).toMatchObject({ score: 1440, over: true });
   expect(go("called", [[d(7, 2), d(7), M]], [72, 13]).score).toBe(2);
 });
-it("every drill can be played with random darts, corrections included, and its calls exist", () => {
+it("every drill can be played with random darts, corrections included", () => {
   let z = 7; const rnd = () => ((z = (z * 48271) % 2147483647) / 2147483647);
   for (const drill of DRILLS) for (let round = 0; round < 4; round++) {
     let ended = false;
@@ -86,9 +84,7 @@ it("every drill can be played with random darts, corrections included, and its c
       if (s.turns.length > 1 && !s.turnOver && rnd() < 0.05) { const t = Math.floor(rnd() * (s.turns.length - 1)), old = s.turns[t].darts[0]; if (old.s !== 4) g.send({ type: "propose", turn: t, i: 0, s: 4, m: 1 }); }
       else if (s.turnOver) g.send(end);
       else g.send(rnd() < 0.55 && a.s ? D(a.s, a.m ?? 1) : D(1 + Math.floor(rnd() * 20), 1 + Math.floor(rnd() * 3)));
-      const n = g.saved.state, v = run(drill, n.turns.map((t) => t.darts), g.saved.seq);
-      for (const e of diffDrill({ s, v: before }, { s: n, v })) if (e.type === "aim" && (e.segment || e.require)) expect(clipsFor(e).length, drill.id).toBe(e.require === 1 ? 2 : (e.next ? 1 : 0) + (e.require ? 2 : 1));
-      ended = n.winner !== null;
+      ended = g.saved.state.winner !== null;
     }
     expect(ended, drill.id).toBe(true);
   }

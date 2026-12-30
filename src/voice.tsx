@@ -2,14 +2,14 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type GameState } from "../supabase/functions/game/engine.ts";
-import { caller, type Media } from "./media";
+import type { Media } from "./media";
 import { startVoiceControl, type Said, type VoiceControl } from "./modules/voice-control/index.ts";
 import { command, dartsOf, stillThere, type Memory } from "./voice-commands";
 import { Toggle, toast } from "./ui";
 import type { Play } from "./useGame";
 
 /** How much worse than free text a phrase may fit. Tuned with computer-made voices in a simulated room. */
-const OFF = 6, LEAD = 0.5, OFF_OVER_CALLER = 4;
+const OFF = 6, LEAD = 0.5;
 const ASK_MS = 9000, SHOW_MS = 4500, LATE_MS = 12000;
 
 export interface Voice {
@@ -44,21 +44,15 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
   };
   const said = (x: Said) => {
     const { live, s, media, solo } = now.current, { ask } = mem.current;
-    // While the caller talks, the microphone may hear the caller. It says scores and "correction".
-    const over = caller.spoke(x.from, x.to);
-    if (x.off > (over ? OFF_OVER_CALLER : OFF) || x.lead < LEAD || (over && (x.heard.kind === "score" || (x.heard.kind === "fix" && !x.heard.score && x.heard.dart === undefined)))) {
-      if (ask && x.off < 14 && !over) tell("I didn't catch that. Say it again", ASK_MS);
+    if (x.off > OFF || x.lead < LEAD) {
+      if (ask && x.off < 14) tell("I didn't catch that. Say it again", ASK_MS);
       return;
     }
-    // "Next three darts" sounds like "next turn" and "no darts", which mean nothing before the first dart.
-    if (over && ["turn", "leg", "none"].includes(x.heard.kind) && !currentTurn(s).darts.length) return;
     const r = command(x.heard, s, me, mem.current, { solo: !!solo, finish: solo?.finish, aim: solo?.drill?.aim.task, seen: media.scoring ? media.seen : null, pulling: !!media.pull });
     if (!r) return;
-    caller.hush();
     let ok = true;
     for (const a of r.actions) if (!(ok = live.send(a))) break;
     if (r.pull === "now") media.pull?.now(); else if (r.pull === "cancel") media.pull?.cancel();
-    if (r.left !== undefined) caller.announce({ type: "left", left: r.left });
     // A refused action already shows why.
     remember({ ask: ok ? r.ask ?? null : null, ...(r.undo !== undefined || r.actions.length ? { undo: ok ? r.undo ?? null : null } : {}) });
     if (ok && r.actions.length) unchecked.current = x.heard.kind === "none" && media.scoring && !media.seen ? Date.now() + LATE_MS : 0;
@@ -88,7 +82,6 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
     starting.current?.then((c) => {
       if (off) { c.stop(); return; }
       ctl.current = c;
-      void caller.unlock(); // opening the microphone can pause the caller's sound
       // Scoring matters more than listening: if the microphone ever silences the camera, it goes.
       let dark = 0;
       watch = window.setInterval(() => {
@@ -145,7 +138,7 @@ const SAYS = [
   ["“Undo”", "takes back the last change"],
   ["“Next player”", "ends your turn"],
   ["“Next leg”", "finishes a won leg"],
-  ["“What's left”", "calls your score"],
+  ["“What's left”", "shows your score"],
 ];
 
 export function MicButton({ v }: { v: Voice }) {

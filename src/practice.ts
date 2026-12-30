@@ -148,7 +148,7 @@ export class LocalGame implements Play {
   get row(): Game {
     const s = this.saved.state;
     return {
-      id: "practice", code: "", host: this.me, cfg: s.cfg, video: false, status: "active", teams: s.teams, players: [this.me],
+      id: "practice", code: "", host: this.me, cfg: s.cfg, status: "active", teams: s.teams, players: [this.me],
       invited: [], state: s, version: 0, rematch: null, updated_at: new Date().toISOString(),
     };
   }

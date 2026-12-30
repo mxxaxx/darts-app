@@ -1,5 +1,5 @@
 // Bugs that a real game ran into, or would have. Needs `npm run dev` and `npx supabase start`, like e2e.mjs.
-// ONLY=rematch,video runs a part of it.
+// ONLY=rematch,invites runs a part of it.
 import { chromium, devices } from "playwright";
 const base = process.env.APP_URL ?? "http://localhost:5173/", api = process.env.API_URL ?? "http://127.0.0.1:54321", only = process.env.ONLY?.split(",");
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", "--disable-features=WebRtcHideLocalIpsWithMdns"] });
@@ -22,9 +22,9 @@ const phone = async (n) => {
   p.act = (id, action) => p.op({ op: "act", id, action, aid: crypto.randomUUID() });
   return p;
 };
-const pair = async (cfg = {}, video = false) => {
+const pair = async (cfg = {}) => {
   const [a, b] = await Promise.all([phone("ann"), phone("bob")]);
-  const g = await a.op({ op: "create", cfg: { start: 501, legsToWin: 1, teamSize: 1, ...cfg }, video, invite: [] });
+  const g = await a.op({ op: "create", cfg: { start: 501, legsToWin: 1, teamSize: 1, ...cfg }, invite: [] });
   await b.op({ op: "join", code: g.code }); await a.op({ op: "start", id: g.id });
   await Promise.all([a, b].map((p) => p.goto(`${base}#/game/${g.id}`)));
   await a.getByRole("button", { name: "Treble" }).waitFor(); await b.getByText("is throwing").waitFor();
@@ -39,14 +39,6 @@ const tests = {
     await b.act(g.id, { type: "resign" });
     await Promise.all([a.getByText("You won").waitFor(), b.getByText(`${a.name} won`).waitFor()]);
     await wait(1500); await a.tap_("Rematch"); await b.tap_("Join the rematch"); await b.getByText("starts the game").waitFor();
-    return [a, b];
-  },
-  // The thrower has no camera on: say who is throwing instead of showing a black picture.
-  async video() {
-    const [a, b] = await pair({}, true);
-    await wait(4000); await b.getByText("is throwing").waitFor({ timeout: 1000 }); await b.getByText("Their camera is off").waitFor({ timeout: 1000 });
-    await a.tap_("Turn on the camera"); await b.waitForFunction(() => { const v = document.querySelector(".media.big video"); return v?.videoWidth > 0 && v.currentTime > 0.3; });
-    await a.tap_("Menu"); await a.tap_("Turn off the camera"); await b.getByText("Their camera is off").waitFor();
     return [a, b];
   },
   // Going to another tab and straight back must not stop live invites.

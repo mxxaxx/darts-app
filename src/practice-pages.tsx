@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { setName } from "./api";
 import { better, DRILLS, drillOf, drillState, GROUPS, minus, result, viewOf, type Drill } from "./drills";
-import { Board, useCaller } from "./game";
-import { unlockVoice } from "./media";
+import { Board } from "./game";
 import { bestKey, endCurrent, GHOST, LEVELS, loadBook, LocalGame, ROUNDS, start, summary, type Session, type Setup } from "./practice";
 import { FREE_A_DAY, isPremium, left, takeOne } from "./premium";
 import { Dartboard, T20 } from "./dartboard";
@@ -24,12 +23,12 @@ export function PracticeHome({ me }: { me: string }) {
   const best = (d: Drill) => book.drills[d.id];
   // The game from last time starts at once, unless there is no best leg to play against yet.
   const ready = c.kind === "finish" || c.against !== "best" || book.bests[bestKey(c)];
-  const board = (d: Drill) => { const a = viewOf(d, drillState(me), d.seq?.(() => 0.5)).aim; return a.s ? [{ s: a.s, m: a.m ?? 1 }] : a.require ? [{ s: 20, m: 3 }] : T20; };
+  const board = (d: Drill) => { const a = viewOf(d, drillState(me), d.seq?.(() => 0.5)).aim; return a.s ? [{ s: a.s, m: a.m ?? 1 }] : T20; };
   return <div class="page">
     <div class="row"><h1 class="grow">Practice</h1><button class="btn slim" onClick={() => go("/")}>Back</button></div>
     {book.current && <div class="card row"><div class="grow"><b>{describe(book.current.setup)}</b><div class="dim small">Not finished yet</div></div>
-      <button class="btn slim main" onClick={() => { unlockVoice(); go("/practice/play"); }}>Carry on</button></div>}
-    <div><button class="slab green" onClick={() => { if (!ready) { go("/practice/game"); return; } unlockVoice(); start(c, me); go("/practice/play"); }}>{describe(c)}<small>{say(c)}</small></button>
+      <button class="btn slim main" onClick={() => go("/practice/play")}>Carry on</button></div>}
+    <div><button class="slab green" onClick={() => { if (!ready) { go("/practice/game"); return; } start(c, me); go("/practice/play"); }}>{describe(c)}<small>{say(c)}</small></button>
       <button class="link" onClick={() => go("/practice/game")}>Change the game</button></div>
     {isPremium() ? null : <Allowance me={me} />}
     {GROUPS.map((g) => <div class="stack" key={g}><h2>{g}</h2><div class="list">{DRILLS.filter((d) => d.group === g).map((d) => <button key={d.id} class="row drill" onClick={() => set(d)}>
@@ -40,7 +39,7 @@ export function PracticeHome({ me }: { me: string }) {
       <p>{open.how}</p><p class="dim small">Length: {open.size}.{best(open) && ` Your best: ${result(open, best(open).best)}, finished ${best(open).times === 1 ? "once" : `${best(open).times} times`}.`}</p>
       {book.current && <p class="small">This ends the {describe(book.current.setup)} practice that you have not finished.</p>}
       <Allowance me={me} />
-      <button class="btn main wide" disabled={!left(me)} onClick={() => { unlockVoice(); if (startDrill(open.id, me)) go("/practice/play"); }}>Start drill</button></Sheet>}
+      <button class="btn main wide" disabled={!left(me)} onClick={() => { if (startDrill(open.id, me)) go("/practice/play"); }}>Start drill</button></Sheet>}
   </div>;
 }
 
@@ -65,7 +64,6 @@ export function PracticeSetup({ me }: { me: string }) {
       : <div class="stack"><Choice label="Score to finish" value={c.level} options={LEVELS.map((t, i) => [i, t] as [number, string])} onPick={(level) => set({ ...c, level })} />
         <p class="dim small">{ROUNDS} different scores, three darts at each. The last dart has to be a double or the bull.</p></div>}
     <button class="btn main wide" disabled={missing} onClick={() => {
-      unlockVoice();
       localStorage.setItem("practicecfg", JSON.stringify(c));
       start(c, me); go("/practice/play");
     }}>Start practice</button>
@@ -87,21 +85,20 @@ export function PracticeGame({ me }: { me: string }) {
   }, [me, round]);
   useEffect(() => { if (!g) { location.replace("#/practice"); return; } g.wake(); return () => g.close(); }, [g]);
   const rules = drillOf(g?.saved.setup.drill), view = g && rules ? viewOf(rules, g.saved.state, g.saved.seq) : undefined;
-  useCaller(g?.saved.state ?? null, me, view);
   if (!g) return null;
   const { saved } = g, s = saved.state, finish = saved.setup.kind === "finish";
   if (s.winner === null) return <Board live={g} s={s} me={me} solo={{
     finish, drill: rules && view && { ...view, rules }, title: rules ? rules.name : finish ? `Finish ${s.leg} of ${ROUNDS}, ${s.legsWon[0]} hit` : s.teams[1].length ? `Leg ${s.leg}, first to ${s.cfg.legsToWin}` : `Leg ${s.leg} of ${s.cfg.legsToWin}`,
     end: () => { g.close(); endCurrent(me); go("/practice"); },
   }} />;
-  if (rules && view) return <DrillResult me={me} d={rules} score={view.score} darts={view.darts} record={saved.record !== undefined} again={() => { unlockVoice(); start(saved.setup, me); again(round + 1); }} />;
+  if (rules && view) return <DrillResult me={me} d={rules} score={view.score} darts={view.darts} record={saved.record !== undefined} again={() => { start(saved.setup, me); again(round + 1); }} />;
 
   const x = summary(saved, me), sides = saved.setup.against === "sides" && !finish, was = loadBook(me).bests[bestKey(saved.setup)];
   return <div class="page"><div class={`verdict ${saved.ghost && !x.won ? "theirs" : "mine"}`}><h1>{finish ? `You hit ${x.hits} of ${ROUNDS}` : sides ? `Side ${s.winner + 1} won` : saved.ghost ? (x.won ? "You beat your best leg" : "Your best leg won") : x.bestLeg ? `${x.bestLeg} darts` : "Practice done"}</h1>
     <p class="dim">{describe(saved.setup)}{s.teams[1].length > 0 && `, legs ${s.legsWon[0]} to ${s.legsWon[1]}`}{!finish && !saved.ghost && !sides && !saved.record && was && was.darts < x.bestLeg && `, your best is ${was.darts}`}</p></div>
     {saved.record && <p class="card"><b>New best leg: {saved.record} darts.</b> Next time you can play against it.</p>}
     {!finish && <Lines of={[["3-dart average", avg(x.points, x.darts)], [s.teams[1].length || s.cfg.legsToWin > 1 ? "Fewest darts in a leg" : "", x.bestLeg], ["Highest finish", x.hiOut], ["180s", x.t180], ["140 or more", s.stats[me].t140], ["100 or more", s.stats[me].t100]].filter(([t]) => t) as [string, number][]} />}
-    <button class="btn main wide" onClick={() => { unlockVoice(); start(saved.setup, me); again(round + 1); }}>Go again</button>
+    <button class="btn main wide" onClick={() => { start(saved.setup, me); again(round + 1); }}>Go again</button>
     <button class="btn wide" onClick={() => go("/practice")}>Back to practice</button></div>;
 }
 
