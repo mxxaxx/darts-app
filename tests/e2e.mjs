@@ -42,7 +42,7 @@ try {
   await b.locator(".score .n", { hasText: "88" }).waitFor();
   await b.tap_("End turn, rest missed");
   // finish with a corrected dart: needs the opponent
-  await a.getByText("To finish:").waitFor(); await a.hit(20, 3); await a.hit(14); await a.hit(7);
+  await a.getByText("You require").waitFor(); await a.hit(20, 3); await a.hit(14); await a.hit(7);
   await a.locator(".darts button").nth(2).click(); await a.hit(7, 2); await a.shot("out"); await a.tap_("Finish leg");
   await b.getByText("changed by hand").waitFor(); await b.shot("confirm"); await b.tap_("Yes, leg over");
   await a.getByText("You won").waitFor(); await b.getByText(`${A} won`).waitFor(); await a.shot("won");

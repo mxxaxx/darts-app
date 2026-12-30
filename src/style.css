@@ -115,7 +115,6 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 /* Lobby and result */
 .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .sides .card { background: var(--green); --dim: #cdeedd; --panel2: rgb(31 8 28 / .42); } .sides .card.mine { background: var(--red); --dim: #ffe3cf; } .sides b { font: 880 26px/1.05 var(--num); font-stretch: 60%; overflow-wrap: anywhere; }
 .verdict { margin: calc(-20px - env(safe-area-inset-top)) -18px 0; padding: calc(env(safe-area-inset-top) + 84px) 18px 22px; background: var(--red); position: relative; overflow: hidden; animation: fromtop .45s cubic-bezier(.2, .9, .25, 1) both; } .verdict.theirs { background: var(--green); }
-.verdict.mine::before { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(from -9deg at 50% 130%, var(--sisal) 0 9deg, transparent 0 18deg); opacity: .2; }
 .verdict h1 { position: relative; font-size: 82px; line-height: .86; font-stretch: 64%; overflow-wrap: anywhere; } .verdict.theirs h1 { font-size: 54px; } .verdict p { position: relative; color: var(--sisal); margin-top: 10px; font-size: 18px; }
 @keyframes fromtop { from { transform: translateY(-100%); } }
 
@@ -173,3 +172,27 @@ div.slab { position: relative; padding: 0 !important; } .slab .fill { display: b
 .run span { font-weight: 600; line-height: 1.2; } .run small, .last small { display: block; margin-top: 3px; font-size: 14px; font-weight: 400; color: var(--dim); }
 .run ol { margin: 0; padding: 0; list-style: none; display: flex; gap: 3px; flex: none; } .run li { width: 17px; padding-top: 24px; text-align: center; font-size: 12px; color: var(--dim); background: linear-gradient(var(--line), var(--line)) top / 100% 20px no-repeat; } .run li.hit { background-image: linear-gradient(var(--sisal), var(--sisal)); color: var(--sisal); }
 .last { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-weight: 600; } .plain { color: var(--sisal); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--dim); }
+
+/* Lobby, game and result */
+.lobby { padding-top: 0; } .oche { margin: 0 -18px; }
+.oche > div { background: var(--red); --dim: #ffe3cf; --panel2: rgb(31 8 28 / .42); padding: 20px 18px; display: flex; flex-direction: column; gap: 10px; } .oche > div:first-child { padding-top: calc(env(safe-area-inset-top) + 24px); }
+.oche > .theirs { background: var(--green); --dim: #cdeedd; } .oche .row { gap: 14px; } .oche .row > b { font: 880 44px/1 var(--num); font-stretch: 58%; overflow-wrap: anywhere; min-width: 0; } .oche .row + .row > b, .oche .row:has(+ .row) > b { font-size: 32px; } .oche .link { padding: 8px 0; align-self: flex-start; }
+.start .half b { font-size: 54px; } .start .half em { font-style: normal; } .start .half .legs-now { font-size: 110px; }
+.game .score:not(.on) { padding: 10px 8px; } .score:not(.on) .who { font: 700 17px/1.1 var(--num); font-stretch: 50%; }
+.game .link.quiet { align-self: center; padding: 0 12px; min-height: 44px; font-size: 14px; }
+.game .dart small, .game .dart.sum small { font-size: 14px; line-height: 1; } .game .dart:has(small) { font-size: 22px; gap: 2px; } .dart.sum small { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 5px; }
+.note b { margin-left: 6px; word-spacing: .12em; }
+.hist { grid-template-columns: minmax(0, 1fr) auto auto auto; } .hist .grow { font: 700 18px/1.2 var(--num); font-stretch: 50%; } .hist > span:first-child ~ b, .hist > b + span, .hist small { text-align: right; font-variant-numeric: tabular-nums; } .hist small { font-size: 14px; color: var(--dim); } .hist .ds button { min-width: 44px; padding: 0 3px; } .hist > b + span { color: var(--dim); }
+/* Beds as on a board: the ring crosses the wedges in the other colour. */
+.rays { --bed: var(--red); } .theirs .rays { --bed: var(--green); } .rays::after { content: ""; position: absolute; inset: 0; background: repeating-conic-gradient(from 9deg at 50% 46%, var(--sisal) 0 18deg, var(--bed) 0 36deg); -webkit-mask: radial-gradient(circle at 50% 46%, transparent 0 min(64vw, 306px), #000 0 min(76vw, 364px), transparent 0); mask: radial-gradient(circle at 50% 46%, transparent 0 min(64vw, 306px), #000 0 min(76vw, 364px), transparent 0); }
+.show .rays.two::after { background: repeating-conic-gradient(from -9deg at 50% 46%, var(--sisal) 0 18deg, var(--bed) 0 36deg); }
+.result .verdict { display: grid; grid-template-columns: minmax(0, 1fr) 178px; gap: 0 10px; align-items: end; padding-top: calc(env(safe-area-inset-top) + 30px); padding-bottom: 18px; } .result .verdict .board { grid-area: 1 / 2 / 3; width: 178px; height: 178px; } .result .verdict .board.dimmed .b-face { opacity: 1; }
+.result .verdict h1 { font-size: 84px; } .result .verdict.theirs h1 { font-size: 68px; } .result .verdict h1 span { display: block; } .result .verdict.theirs h1 span { font-size: 34px; line-height: 1.05; font-stretch: 56%; }
+.versus { table-layout: fixed; } .versus th, .versus td { border: 0; text-align: center; vertical-align: bottom; } .versus tr > :first-child { text-align: left; } .versus tr > :last-child { text-align: right; } .versus tbody th { width: 40%; padding: 0 0 9px; } .versus td { padding: 4px 0; font: 880 40px/1 var(--num); font-stretch: 64%; }
+.versus thead th { padding: 0 0 6px; color: var(--sisal); font: 700 20px/1.15 var(--num); font-stretch: 56%; } .versus thead span { display: block; overflow-wrap: anywhere; } .versus small { margin-left: 7px; font: 400 14px/1 -apple-system, system-ui, sans-serif; color: var(--dim); }
+.best p { display: flex; align-items: baseline; gap: 14px; } .best b { min-width: 58px; text-align: right; font: 880 40px/1 var(--num); font-stretch: 64%; }
+.chalk { table-layout: fixed; } .chalk th, .chalk td { border: 0; padding: 5px 0; text-align: right; } .chalk th { font-weight: 400; } .chalk thead tr:first-child th { text-align: left; color: var(--sisal); font: 700 18px/1.15 var(--num); font-stretch: 56%; overflow-wrap: anywhere; } .chalk thead tr:first-child th:last-child { padding-left: 14px; } .chalk tbody tr > :nth-child(2), .chalk thead tr:last-child > :nth-child(2) { padding-right: 10px; }
+.chalk td { font: 600 21px/1.2 var(--num); font-stretch: 72%; } .chalk .togo { color: var(--dim); } .chalk .ton { font-weight: 880; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; } .chalk .gone { font-weight: 880; }
+.chalk tbody tr > :nth-child(3), .chalk thead tr:last-child > :nth-child(3) { text-align: center; } .chalk td:nth-child(3) { font: 400 14px/1.8 -apple-system, system-ui, sans-serif; color: var(--dim); }
+.chalk thead tr:last-child th { border-bottom: 1px solid var(--line); } .chalk tbody tr > :nth-child(3), .chalk thead tr:last-child > :nth-child(3), .chalk thead tr:first-child th:nth-child(2) { border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+@media (max-height: 600px) { .game .link.quiet { min-height: 38px; } .game .dart:has(small) { font-size: 19px; } }

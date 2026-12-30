@@ -1,8 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { checkout, currentTurn, label, value, type Dart, type GameState } from "../supabase/functions/game/engine.ts";
-import { gameOp, nameOf, type Game } from "./api";
+import { gameOp, nameOf } from "./api";
 import { GHOST } from "./practice";
-import { FriendPicker, useFriends } from "./pages";
+import { Lobby } from "./lobby";
+import { Result } from "./result";
 import { Act, go, Sheet, toast } from "./ui";
 import { useGame, type Play } from "./useGame";
 import { Dartboard } from "./dartboard";
@@ -17,32 +18,6 @@ export function GameScreen({ id, me }: { id: string; me: string }) {
   if (g.row.status === "abandoned") return <div class="page"><h1>This game was ended</h1><p class="dim">It does not count for anyone.</p><button class="btn" onClick={() => go("/")}>Back to Play</button></div>;
   if (g.row.status === "lobby") return <Lobby g={g.row} me={me} take={(r) => g.take(r)} />;
   return s!.winner !== null ? <Result g={g.row} s={s!} me={me} /> : <Board live={g} s={s!} me={me} />;
-}
-
-function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }) {
-  const full = g.teams.every((t) => t.length === g.cfg.teamSize), host = g.host === me;
-  const { friends } = useFriends(me);
-  const [picked, pick] = useState<string[]>([]);
-  const link = `${location.origin}${location.pathname}#/join/${g.code}`;
-  const free = friends.filter((f) => !g.players.includes(f) && !g.invited.includes(f));
-  if (!g.players.includes(me)) return <div class="page"><h1>{nameOf(g.host)} invited you</h1><button class="btn main" onClick={() => go(`/join/${g.code}`)}>Join game</button></div>;
-  return <div class="page">
-    <div><h1>{g.cfg.start}, first to {g.cfg.legsToWin}</h1><p class="dim">{g.cfg.doubleOut ? "Finish on a double" : "Finish on anything"}</p></div>
-    {!full && <div class="stack"><h2>Game code</h2><div class="code">{g.code}</div>
-      <Act class="btn wide" onAct={async () => {
-        const d = { title: "Darts", text: `Play me at ${g.cfg.start}. Code ${g.code}`, url: link };
-        if (navigator.share) await navigator.share(d).catch((e) => { if (e.name !== "AbortError") throw e; });
-        else { await navigator.clipboard.writeText(link); toast("Link copied"); }
-      }}>Send invite link</Act></div>}
-    <div class="sides">{([0, 1] as const).map((t) => <div class={`card stack ${g.teams[t].includes(me) ? "mine" : ""}`} key={t}><h2>{g.cfg.teamSize === 2 ? `Team ${t + 1}` : t ? "Throws second" : "Throws first"}</h2>
-      {Array.from({ length: g.cfg.teamSize }, (_, i) => g.teams[t][i] ? <b key={i}>{nameOf(g.teams[t][i])}</b> : <span key={i} class="dim">Open</span>)}
-      {!g.teams[t].includes(me) && g.teams[t].length < g.cfg.teamSize && <Act class="btn slim" onAct={async () => take(await gameOp({ op: "join", code: g.code, team: t }))}>Move here</Act>}</div>)}</div>
-    {!full && free.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={free} picked={picked} set={pick} />
-      <Act class="btn" disabled={!picked.length} onAct={async () => { take(await gameOp({ op: "invite", id: g.id, invite: picked })); pick([]); }}>Invite</Act></div>}
-    {host ? <Act class="btn main wide" disabled={!full} onAct={async () => take(await gameOp({ op: "start", id: g.id }))}>{full ? "Start game" : "Waiting for players"}</Act>
-      : <p class="dim">{nameOf(g.host)} starts the game.</p>}
-    <Act class="link" onAct={async () => { await gameOp({ op: "leave", id: g.id }); go("/"); }}>{host ? "Cancel this game" : "Leave"}</Act>
-  </div>;
 }
 
 export function Pad({ onDart, mult, setMult }: { onDart: (s: number, m: number) => void; mult: number; setMult: (m: number) => void }) {
@@ -86,6 +61,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   };
   const left = s.left[cur.t], sum = cur.darts.reduce((a, d) => a + value(d), 0);
   const hint = !s.turnOver && checkout(left, 3 - cur.darts.length, s.cfg.doubleOut);
+  const run = [s.cfg.start, s.cfg.start], togo = s.turns.map((t) => (run[t.t] -= t.pts));
   const p = s.proposal, was = p && s.turns[p.turn].darts[p.i];
   const canFix = !p && !s.confirm;
   const quiet = Date.now() - Date.parse(row.updated_at) > 10 * 60e3;
@@ -101,16 +77,16 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
     <div class={`scores ${s.teams[1].length ? `s${cur.t}` : "one"}`}>{([0, 1] as const).filter((t) => s.teams[t].length).map((t) => <div key={t} class={`score ${cur.t === t ? "on" : ""}`}>
       <div class="who">{s.teams[t].map((q) => <span key={q} class={cur.p === q && s.teams[t].length > 1 ? "now" : ""}>{who(q, t)}</span>)}</div>
       <div class="n" key={s.left[t]} style={fit(s.left[t])}>{s.left[t]}</div>
-      <div class="legs">{!finish && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
-    <MediaView m={media} my={my} big={camera} wanted />
+      <div class="legs">{!finish && s.legsWon[0] + s.legsWon[1] > 0 && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
+    <MediaView m={media} my={my} big={camera} wanted quiet={!my || s.leg > 1 || s.turns.length > 2} />
     {media.wrong && !media.pull && <p class="warn" role="status">{media.wrong}</p>}
     {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.out ? finish ? "You got it" : "Leg finished" : cur.darts.length < 3 && !cur.bust ? `${cur.darts.length ? `Only ${cur.darts.length}` : "None"} scored, so the rest count as missed` : "")}</span>
       <button class="btn slim" onClick={media.pull.cancel}>Not yet</button><button class="btn slim main" disabled={!!p} onClick={media.pull.now}>{media.pull.held ? "Next" : `Next (${media.pull.left})`}</button></div>}
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
-      <div class="dart sum">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
+      <div class="dart sum">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small aria-label={`removed ${cur.removed.map((r) => label(...r)).join(", ")}`}>{cur.removed.map((r, i) => <s key={i}>{label(...r)}</s>)}</small>}</div></div>
     <div class={`note ${cur.bust ? "bust" : ""}`} aria-live="polite">{
-      voice.line ? <span class={`heard ${voice.asking ? "ask" : ""}`}>{voice.line}</span> : cur.bust ? <><b>Bust.</b>{!finish && ` The score goes back to ${left}.`}</> : finish && s.turnOver ? cur.out ? <b>You got it!</b> : `Not this time, ${left} left` : cur.out ? <b>{sides ? `${who(cur.p, cur.t)} finished the leg` : my ? "You finished the leg!" : `${nameOf(cur.p)} finished the leg`}</b>
-      : hint ? <>To finish: <b>{hint.join("  ")}</b></> : null}</div>
+      voice.line ? <span class={`heard ${voice.asking ? "ask" : ""}`}>{voice.line}</span> : cur.bust ? finish ? null : `Back to ${left}` : finish && s.turnOver ? cur.out ? <b>You got it!</b> : `Not this time, ${left} left` : cur.out ? <b>{sides ? `${who(cur.p, cur.t)} finished the leg` : my ? "You finished the leg!" : `${nameOf(cur.p)} finished the leg`}</b>
+      : hint ? <>{sides ? who(cur.p, cur.t) : my ? "You" : nameOf(cur.p)} {my && !sides ? "require" : "requires"} {left} <b>{hint.join(" ")}</b></> : null}</div>
     {s.confirm ? <div class="wait">{cur.t !== team ? <div class="stack">
         <p>{nameOf(cur.p)} finished with a dart that was changed by hand. Was it right?</p>
         <button class="btn main" onClick={() => live.send({ type: "confirmLeg", accept: true })}>Yes, leg over</button>
@@ -131,9 +107,9 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
     {sheet === "history" && <Sheet label="Throws" onClose={() => { setSheet(""); setFix(null); }}><div class="row"><h1 class="grow">Throws this leg</h1><button class="btn slim" onClick={() => { setSheet(""); setFix(null); }}>Close</button></div>
       {fix ? <><p>Pick the right score for this dart.{!solo && " The other side has to agree."}</p><Pad mult={mult} setMult={setMult} onDart={(a, m) => { if (live.send({ type: "propose", ...fix, s: a, m })) { setSheet(""); setFix(null); } }} /><button class="btn" onClick={() => setFix(null)}>Cancel</button></>
       : s.turns.length < 2 ? <p class="dim">Finished turns show up here.</p> : <><p class="dim small">Tap a dart to {solo ? "correct it" : "ask for a correction"}. Changed darts have a yellow edge.</p>
-        <div class="hist">{s.turns.slice(0, -1).map((t, k) => ({ t, k })).reverse().map(({ t, k }) => [<span class="grow" key={`n${k}`}>{who(t.p, t.t)}</span>,
+        <div class="hist"><span /><span /><small>Scored</small><small>To go</small>{s.turns.slice(0, -1).map((t, k) => ({ t, k })).reverse().map(({ t, k }) => [<span class="grow" key={`n${k}`}>{who(t.p, t.t)}</span>,
           <div class="ds" key={`d${k}`}>{t.darts.map((d, i) => <button key={i} class={d.was ? "was" : ""} disabled={!canFix || t.p === GHOST} onClick={() => setFix({ turn: k, i })}>{label(d.s, d.m)}</button>)}</div>,
-          <b key={`p${k}`}>{t.bust ? "Bust" : t.pts}</b>])}</div></>}</Sheet>}
+          <b key={`p${k}`}>{t.bust ? "Bust" : t.pts}</b>, <span key={`l${k}`}>{togo[k]}</span>])}</div></>}</Sheet>}
 
     {sheet === "menu" && <Sheet label="Menu" onClose={() => { setSheet(""); setQuit(false); }}><h1>Menu</h1>
       {media.settings}
@@ -143,17 +119,4 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       {quit ? <button class="btn warn" onClick={() => live.send({ type: "resign" })}>Yes, give the win to the other side</button> : <button class="btn" onClick={() => setQuit(true)}>Resign</button>}</>}
       <button class="btn main" onClick={() => { setSheet(""); setQuit(false); }}>Back to the game</button></Sheet>}
   </div>;
-}
-
-function Result({ g, s, me }: { g: Game; s: GameState; me: string }) {
-  const won = s.teams[s.winner!].includes(me);
-  return <div class="page"><div class={`verdict ${won ? "mine" : "theirs"}`}><h1>{won ? "You won" : `${s.teams[s.winner!].map(nameOf).join(" and ")} won`}</h1>
-    <p class="dim">{g.cfg.start}, legs {s.legsWon[0]} to {s.legsWon[1]}{s.resigned ? `. ${s.resigned === me ? "You" : nameOf(s.resigned)} resigned` : ""}</p></div>
-    <table><thead><tr><th /><th>Player</th><th>Average</th><th>180s</th><th>Best finish</th></tr></thead><tbody>
-      {s.teams.flat().map((p) => { const x = s.stats[p]; return <tr key={p} class={p === me ? "me" : ""}><td /><td>{nameOf(p)}</td><td>{x.darts ? ((x.points / x.darts) * 3).toFixed(1) : "–"}</td><td>{x.t180}</td><td>{x.hiOut || "–"}</td></tr>; })}</tbody></table>
-    <Act class="btn main wide" onAct={async () => {
-      const n = await gameOp({ op: "rematch", id: g.id });
-      go(`/join/${n.code}`);
-    }}>{g.rematch ? "Join the rematch" : "Rematch"}</Act>
-    <button class="btn wide" onClick={() => go("/")}>Back to Play</button></div>;
 }

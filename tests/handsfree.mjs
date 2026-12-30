@@ -10,6 +10,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME, args
 const ctx = await browser.newContext({ ...phone, permissions: ["camera"] }), p = await ctx.newPage(), errors = [];
 p.setDefaultTimeout(15000);
 p.on("pageerror", (e) => errors.push(e.message));
+let speed = ""; p.on("console", (m) => { if (m.text().startsWith("Camera speed")) speed = m.text(); });
 const id = "11111111-1111-4111-8111-111111111111", exp = Math.floor(Date.now() / 1000) + 36000;
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
 const user = { id, aud: "authenticated", role: "authenticated", email: "me@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
@@ -48,7 +49,7 @@ try {
   if (shots) await p.screenshot({ path: `${shots}/handsfree.png` });
   assert.ok(log.split(" / ").length > turns, "turns did not pass by themselves");
   if (process.env.WANT) for (const t of log.split(" / ").slice(0, turns)) assert.equal(t, process.env.WANT);
-  await tap("Menu"); console.log(await p.getByText("Camera speed on this phone").innerText());
+  console.log(speed); await tap("Menu");
   if (shots) await p.screenshot({ path: `${shots}/handsfree-menu.png` });
   assert.deepEqual(errors, []); console.log("hands-free ok");
 } finally { await browser.close(); }

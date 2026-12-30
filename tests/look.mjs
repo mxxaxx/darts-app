@@ -10,20 +10,28 @@ const exp = Math.floor(Date.now() / 1000) + 36000, b64 = (o) => Buffer.from(JSON
 const user = { id: me, aud: "authenticated", role: "authenticated", email: "me@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-01-01T00:00:00Z" };
 const session = { access_token: `${b64({ alg: "HS256", typ: "JWT" })}.${b64({ sub: me, exp, role: "authenticated" })}.x`, refresh_token: "r", token_type: "bearer", expires_in: 36000, expires_at: exp, user };
 const cfg = { start: 501, doubleOut: true, legsToWin: 2, teamSize: 1 };
+const legsOf = new Map();
 const play = (turns, extra = {}, teams = [[me], [bo]]) => {
-  let s = newGame({ ...cfg, ...extra }, teams);
-  for (const t of turns) for (const d of t) { const p = s.turns.at(-1).p; s = apply(s, p, d === "end" ? { type: "endTurn" } : { type: "dart", s: d[0], m: d[1], src: "m" }).state; }
-  return s;
+  let s = newGame({ ...cfg, ...extra }, teams); const legs = [];
+  for (const t of turns) for (const d of t) { const p = s.turns.at(-1).p; const n = apply(s, p, d === "end" ? { type: "endTurn" } : d.type ? d : { type: "dart", s: d[0], m: d[1], src: "m" }); s = n.state; if (n.leg) legs.push(n.leg); }
+  legsOf.set(s, legs); return s;
 };
 const T = [20, 3], big = [T, T, T, "end"], ton = [T, [20, 1], [20, 1], "end"];
 const row = (s, x = {}) => ({ id: "g1", code: "K7PQX", host: me, cfg: s?.cfg ?? cfg, status: "active", teams: s?.teams ?? [[me], [bo]], players: [me, bo], invited: [], state: s, version: 3, rematch: null, updated_at: new Date().toISOString(), ...x });
+// A 301 over three legs. Whoever starts wins, after being behind in the last leg.
+const low = [[5, 1], [1, 1], [5, 1], "end"], out = [T, [1, 1], [20, 2], "end"];
+const match = [ton, ton, big, low, [[1, 1], [10, 2], "end"], ton, low, ton, low, out, low, ton, ton, ton, [T, [25, 1], [4, 1], "end"], [T, [1, 1], [20, 1], "end"], out];
 const rank = [bo, me, "3", "4"].map((id, i) => ({ id, username: names[id] ?? ["", "", "oche_ann", "tom"][i], games: 20 - i * 3, wins: 14 - i * 3, avg3: 61.4 - i * 7, t180: 4 - i, t140: 9, t100: 31, hi_out: 121, best_leg: 18 }));
 const scenes = {
   signin: { hash: "", out: true }, fresh: { hash: "", alone: true }, badcode: { hash: "#/join/XXXXX", refuse: "No game has that code" }, daily: { hash: "", usual: true, done: [{ id: "g9", teams: [[me], [bo]], players: [me, bo], legs: [1, 2], winner: 1 }], days: [0, 1, 3, 4] }, home: { hash: "", usual: true, games: [row(play([big])), row(null, { id: "g2", host: bo, players: [bo], status: "lobby" })] }, new: { hash: "#/new" }, friends: { hash: "#/friends" }, rankings: { hash: "#/rankings" }, me: { hash: "#/me" },
   practice: { hash: "#/practice" }, lobby: { hash: "#/game/g1", games: [row(null, { status: "lobby", teams: [[me], []], players: [me] })] },
+  room: { hash: "#/game/g1", games: [row(null, { status: "lobby" })] }, seats: { hash: "#/game/g1", games: [row(null, { status: "lobby", cfg: { ...cfg, teamSize: 2 }, teams: [[me, "3"], [bo]], players: [me, bo, "3"], invited: ["4"] })] },
+  undo: { hash: "#/game/g1", games: [row(play([ton, ton, [T, T, { type: "remove", i: 1 }, [20, 1], { type: "remove", i: 1 }, { type: "edit", i: 0, s: 5, m: 3 }]]))] },
+  throws: { hash: "#/game/g1", games: [row(play([ton, big, low, ton, [T]]))], act: (p) => p.getByText("Throws", { exact: true }).click() },
+  match: { hash: "#/game/g1", games: [row(play(match, { start: 301 }))], long: true }, beaten: { hash: "#/game/g1", games: [row(play(match, { start: 301 }, [[bo], [me]]))], long: true },
   start: { hash: "#/game/g1", games: [row(play([]))], quick: true },
   mine: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3]]]))] }, theirs: { hash: "#/game/g1", games: [row(play([ton, [T, [5, 1]]]))] },
-  finish: { hash: "#/game/g1", games: [row(play([big, ton, big, ton, [[7, 3]]]))] }, over: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3], [7, 1], [25, 2]]]))] },
+  finish: { hash: "#/game/g1", games: [row(play([big, ton, big, ton, [[19, 3]]]))] }, over: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3], [7, 1], [25, 2]]]))] },
   bust: { hash: "#/game/g1", games: [row(play([[[1, 1], "end"], [T, T]], { start: 101 }))] }, single: { hash: "#/game/g1", games: [row(play([ton, [[1, 1], "end"], [[1, 1], [1, 1], [11, 1], "end"], [[1, 1], "end"]], { start: 121 }))] },
   camera: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3]]]))], act: async (p) => { await p.getByText("Turn on the camera").click(); await p.waitForTimeout(1500); } },
   max: { hash: "#/game/g1", games: [row(play([ton, ton, [T, T]]))], quick: true, act: (p) => p.evaluate(() => 0).then(async () => { await p.getByRole("button", { name: "Treble" }).click(); await p.locator(".pad").getByRole("button", { name: "20", exact: true }).click(); await p.waitForTimeout(600); }) },
@@ -41,15 +49,16 @@ const work = async ({ n, c, tag, size }) => {
   await ctx.route(/127\.0\.0\.1:54321|supabase\.co/, (r) => {
     const u = r.request().url(), one = u.includes("id=eq."), games = c.games ?? [];
     const json = u.includes("/profiles") ? (one ? [{ id: me, username: "malik" }] : Object.entries(names).map(([id, username]) => ({ id, username }))) : u.includes("/user") ? user : u.includes("leaderboard") ? rank
-      : u.includes("/friendships") ? c.alone ? [] : u.includes("accepted=eq.true") ? [bo, "3", "4", "5", "6"].map((id) => ({ requester: me, addressee: id, accepted: true })) : [{ requester: me, addressee: bo, accepted: true }, { requester: "3", addressee: me, accepted: false }] : u.includes("/game_results") ? (c.days ?? []).map((d) => ({ finished_at: new Date(Date.now() - d * 864e5).toISOString() })) : u.includes("status=eq.finished") ? c.done ?? [] : u.includes("/games") ? (one ? games.slice(0, 1) : games) : [];
+      : u.includes("/friendships") ? c.alone ? [] : u.includes("accepted=eq.true") ? [bo, "3", "4", "5", "6"].map((id) => ({ requester: me, addressee: id, accepted: true })) : [{ requester: me, addressee: bo, accepted: true }, { requester: "3", addressee: me, accepted: false }] : u.includes("/game_results") ? (c.days ?? []).map((d) => ({ finished_at: new Date(Date.now() - d * 864e5).toISOString() })) : u.includes("/game_legs") ? legsOf.get(games[0].state) ?? [] : u.includes("status=eq.finished") ? c.done ?? [] : u.includes("/games") ? (one ? games.slice(0, 1) : games) : [];
     if (c.refuse && u.includes("/functions/")) return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, json: { error: c.refuse, rule: true } });
     return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "*", "content-range": "0-0/1" }, json });
   });
   await p.goto(base + c.hash); await p.waitForTimeout(c.quick ? 900 : 1500); if (c.quick && c.act) await p.mouse.click(5, 5);
   try { await c.act?.(p); } catch (e) { bad.push(`${n}${tag}: ${e.message.split("\n")[0]}`); }
   if (shots) await p.screenshot({ path: `${shots}/${n}${tag}.png` });
+  if (shots && c.long) await p.screenshot({ path: `${shots}/${n}${tag}-full.png`, fullPage: true });
   if (shots && c.usual) { await p.evaluate(() => scrollTo(0, 1e5)); await p.screenshot({ path: `${shots}/${n}-end.png` }); }
-  const over = await p.evaluate(() => { const g = document.querySelector(".game"); return { side: document.documentElement.scrollWidth > innerWidth, down: !!g && (g.scrollHeight > innerHeight + 1 || [...g.querySelectorAll(".n, .btn, .pad button, .who")].some((e) => { const b = e.getBoundingClientRect(); return b.bottom > innerHeight + 1 || b.right > innerWidth + 1; })), over: (() => { const a = g?.querySelector(":scope > .pad .wide"), b = a && [...g.children].at(-1); return !!a && b.getBoundingClientRect().top < a.getBoundingClientRect().bottom + 3; })(), clip: [...document.querySelectorAll(".game .n")].some((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1; }) }; });
+  const over = await p.evaluate(() => { const g = document.querySelector(".game"); return { side: document.documentElement.scrollWidth > innerWidth, down: !!g && (g.scrollHeight > innerHeight + 1 || [...g.querySelectorAll(".n, .btn, .pad button, .who")].some((e) => { const b = e.getBoundingClientRect(); return b.bottom > innerHeight + 1 || b.right > innerWidth + 1; })), over: (() => { const a = g?.querySelector(":scope > .pad .wide"), b = a && [...g.children].filter((e) => !e.matches(".shade")).at(-1); return !!a && b.getBoundingClientRect().top < a.getBoundingClientRect().bottom + 3; })(), clip: [...document.querySelectorAll(".game .n")].some((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > e.parentElement.getBoundingClientRect().right + 1; }) }; });
   if (over.side || over.down || over.clip || over.over) bad.push(`${n}${tag} does not fit: ${JSON.stringify(over)}`);
   await ctx.close();
 };
