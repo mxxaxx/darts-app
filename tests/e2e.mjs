@@ -26,7 +26,7 @@ const [a, b] = await Promise.all([phone("ann"), phone("bob")]);
 const A = `ann_${tag}`, B = `bob_${tag}`;
 try {
   await a.getByRole("link", { name: "Friends" }).click(); await a.getByLabel("Player name").fill(B); await a.tap_("Add");
-  await b.locator(".badge").waitFor(); await b.getByRole("link", { name: "Friends" }).click(); await b.tap_("Accept"); await b.getByRole("button", { name: "Remove" }).waitFor();
+  await b.locator(".badge").waitFor(); await b.getByRole("link", { name: "Friends" }).click(); await b.tap_("Accept"); await b.locator(".people a").waitFor();
   await b.shot("friends"); await b.getByRole("link", { name: "Play" }).click();
   await a.goto(base + "#/new"); await a.tap_("101"); await a.getByRole("switch", { name: B }).click(); await a.shot("new"); await a.tap_("Create game");
   await a.locator(".code").waitFor(); await a.shot("lobby");
@@ -51,7 +51,8 @@ try {
   // a dropped connection must not lose or double a dart
   await a.context().setOffline(true); await a.hit(20); await a.hit(19); await a.getByText("Reconnecting").waitFor(); await a.context().setOffline(false);
   await b.locator(".score .n", { hasText: "62" }).waitFor(); await a.reload(); await a.locator(".score .n", { hasText: "62" }).waitFor();
-  await a.goto(base + "#/rankings"); await a.locator("tr.me").waitFor(); await a.shot("rank"); await a.goto(base + "#/me"); await a.getByText("games won").waitFor(); await a.shot("me");
+  await a.goto(base + "#/rankings"); await a.locator(".ladder .me").waitFor(); await a.shot("rank"); await a.goto(base + "#/me"); await a.locator(".band", { hasText: "three-dart average" }).waitFor(); await a.locator(".lines", { hasText: "Games won" }).waitFor(); await a.locator(".people a", { hasText: `You beat ${B}` }).waitFor(); await a.shot("me");
+  await a.goto(base + "#/friends"); await a.locator(".people a", { hasText: B }).click(); await a.locator(".duel", { hasText: "1 to 0" }).waitFor(); await a.shot("player");
   // the start screen: last game, streak, and one tap to challenge a friend to the usual game
   await a.goto(base + "#/"); await a.getByText(`You beat ${B}`).waitFor(); await a.getByText("day in your streak").waitFor(); await a.shot("start");
   await a.locator(".mates button", { hasText: B }).click(); await a.locator(".code").waitFor(); await b.goto(base + "#/"); await b.getByText(`${A} beat you`).waitFor();

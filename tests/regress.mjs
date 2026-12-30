@@ -46,7 +46,7 @@ const tests = {
     const [a, b] = await Promise.all([phone("ann"), phone("bob")]);
     // a mobile network answers slower than this computer does
     await b.routeWebSocket(/realtime/, (ws) => { const s = ws.connectToServer(); ws.onMessage((m) => setTimeout(() => s.send(m), 150)); s.onMessage((m) => setTimeout(() => ws.send(m), 150)); }); await b.reload();
-    await a.goto(base + "#/friends"); await a.getByLabel("Player name").fill(b.name); await a.tap_("Add"); await b.locator(".badge").waitFor(); await b.goto(base + "#/friends"); await b.tap_("Accept"); await b.getByRole("button", { name: "Remove" }).waitFor();
+    await a.goto(base + "#/friends"); await a.getByLabel("Player name").fill(b.name); await a.tap_("Add"); await b.locator(".badge").waitFor(); await b.goto(base + "#/friends"); await b.tap_("Accept"); await b.locator(".people a").waitFor();
     await b.evaluate(async () => { for (const h of ["#/", "#/friends", "#/"]) { location.hash = h; await new Promise((r) => setTimeout(r, 60)); } });
     await wait(4000);
     const id = await b.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith("auth-token")))).user.id);

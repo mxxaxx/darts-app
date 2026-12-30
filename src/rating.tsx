@@ -20,22 +20,6 @@ export function useRatings(ids: string[]) {
 
 const Change = ({ by }: { by: number }) => <span class={`change ${by < 0 ? "down" : "up"}`}>{by < 0 ? `−${-by}` : `+${by}`}</span>;
 
-/** Your own rating, your best, and what your last games did to it. */
-export function Rating({ id }: { id: string }) {
-  const [p, set] = useState<{ rating: number; best_rating: number; rated_games: number } | null>(null), [last, setLast] = useState<number[]>([]);
-  useEffect(() => {
-    let live = true;
-    db.from("profiles").select("rating,best_rating,rated_games").eq("id", id).maybeSingle().then(({ data }) => { if (live) set(data); });
-    db.from("game_results").select("rating_before,rating_after").eq("user_id", id).not("rating_after", "is", null).order("finished_at", { ascending: false }).limit(6)
-      .then(({ data }) => { if (live) setLast((data ?? []).map((r) => r.rating_after - r.rating_before)); });
-    return () => { live = false; };
-  }, [id]);
-  if (!p) return null;
-  return <div class="card stack rating"><h2>Rating</h2><b class="big">{p.rated_games ? p.rating : "–"}</b>
-    {p.rated_games ? <><span class="dim small">Best {p.best_rating}. Latest rated games first:</span><div class="changes">{last.map((d, i) => <Change key={i} by={d} />)}</div></>
-      : <span class="dim small">Everyone starts at 1000. Finish a rated game to get yours.</span>}</div>;
-}
-
 /** Everyone's new rating after a finished game. */
 export function RatingChange({ game, s }: { game: string; s: GameState }) {
   // The server leaves out games that somebody resigned before both sides had thrown.
