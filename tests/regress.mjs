@@ -50,7 +50,7 @@ const tests = {
     await b.evaluate(async () => { for (const h of ["#/", "#/friends", "#/"]) { location.hash = h; await new Promise((r) => setTimeout(r, 60)); } });
     await wait(4000);
     const id = await b.evaluate(() => JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => k.endsWith("auth-token")))).user.id);
-    await a.op({ op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1 }, invite: [id] }); await b.getByRole("heading", { name: "Invites" }).waitFor();
+    await a.op({ op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1 }, invite: [id] }); await b.locator(".call").getByText("wants to play").waitFor();
     return [a, b];
   },
   // Three quick taps and then leaving the game: all three darts count.

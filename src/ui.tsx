@@ -21,8 +21,8 @@ export function Act(p: { onAct: () => unknown; class?: string; disabled?: boolea
     set(false);
   }}>{p.children}</button>;
 }
-export function Choice<T extends string | number>(p: { label: string; big?: boolean; value: T; options: [T, string][]; onPick: (v: T) => void }) {
-  return <div class="stack"><h2>{p.label}</h2><div class={`seg ${p.big ? "big" : ""}`} role="group" aria-label={p.label}>
+export function Choice<T extends string | number>(p: { label: string; big?: boolean; /** The options explain themselves, so the label is only read aloud. */ quiet?: boolean; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return <div class="stack">{!p.quiet && <h2>{p.label}</h2>}<div class={`seg ${p.big ? "big" : ""}`} role="group" aria-label={p.label}>
     {p.options.map(([v, t]) => <button key={v} aria-pressed={v === p.value} onClick={() => p.onPick(v)}>{t}</button>)}
   </div></div>;
 }
@@ -33,3 +33,13 @@ export function Sheet(p: { onClose?: () => void; label: string; children: Compon
   return <div class="shade" onClick={(e) => e.target === e.currentTarget && p.onClose?.()}>
     <div class="sheet" role="dialog" aria-modal="true" aria-label={p.label}>{p.children}</div></div>;
 }
+
+/** A player's own little board: the wedges and the turn come from the id, so everyone keeps the same one everywhere. */
+export function Avatar({ id, name, size = 44 }: { id: string; name: string; size?: number }) {
+  let h = 7;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const step = 360 / [6, 8, 10, 12][h % 4], tone = ["var(--sisal)", "var(--amber)", "#b79ac9", "#f08a5d", "#7fb7d6"][(h >>> 3) % 5];
+  return <span class="avatar" aria-hidden="true" style={`--s:${size}px;--tone:${tone};--step:${step}deg;--turn:${(h >>> 6) % 360}deg`}><b>{(name.match(/[a-z0-9]/i)?.[0] ?? "?").toUpperCase()}</b></span>;
+}
+/** One number that matters, with what it is underneath. */
+export const Stat = ({ n, children }: { n: string | number; children: ComponentChildren }) => <div class="stat"><b>{n}</b><span>{children}</span></div>;
