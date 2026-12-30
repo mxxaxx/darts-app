@@ -136,6 +136,7 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
       deaf: (on: boolean) => { if (still()) { DEAF.current = on; latest.current.tell(on ? NO_SOUND : "Now I hear you", on ? 60_000 : HEARD_MS); } },
       level: (v: number) => { meter.current?.style.setProperty("--loud", String(Math.min(1, Math.sqrt(v) * 1.4).toFixed(2))); },
       other: (t: string) => { if (still()) latest.current.other(t); },
+      hit: (h: { sure: number }) => { if (still()) now.current.media.heard(h.sure); },
       busy: (b: boolean) => { if (still()) setBusy(b); }, said: (x: Said) => { if (still()) latest.current.said(x); },
       failed: (why: keyof typeof WHY) => { if (!still()) return; toast(WHY[why]); setOn(false); },
     };

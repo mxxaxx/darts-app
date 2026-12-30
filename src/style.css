@@ -144,6 +144,7 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(31 16 41 / .8); font: 880 19px/1 var(--num); font-stretch: 70%; padding: 0 12px; }
 .zoom button:not(.fit):not(:nth-child(2)) { font: 600 24px/1 -apple-system, system-ui, sans-serif; } .zoom .fit { margin-left: auto; font-size: 16px; }
 .warn { margin: 0; padding: 8px 10px; border-radius: var(--r); background: var(--amber); color: var(--bg); font-size: 14px; font-weight: 600; } .game .warn .btn { background: var(--bg); color: var(--sisal); flex: none; }
+.lost { font-size: 14px; color: var(--sisal); } .lost .btn { flex: none; }
 .change { margin-left: 7px; font: 600 15px/1 -apple-system, system-ui, sans-serif; color: var(--dim); }
 
 /* Voice control */

@@ -11,7 +11,7 @@ import { createZoomer, SIZE, type Zoomer } from "./zoom";
 // The scorer is the one big part, so it loads only when somebody turns the camera on.
 const loadScorer = () => import("./modules/dart-scorer/index.ts");
 
-const COUNT_MS = 4000;
+const COUNT_MS = 4000, LOST_MS = 8000;
 const pref = (k: string, d = true) => (localStorage.getItem(k) ?? (d ? "1" : "0")) === "1";
 const keep = (k: string, v: boolean) => localStorage.setItem(k, v ? "1" : "0");
 export interface Media {
@@ -29,6 +29,11 @@ export interface Media {
   wrong: string;
   /** The darts the camera counts in the board, if it can. */
   seen: Seen | null;
+  /** A dart was heard landing, but the camera cannot find it. */
+  lost: boolean;
+  forget: () => void;
+  /** Voice control heard a dart land. */
+  heard: (sure: number) => void;
   zoom: number;
   zoomer: Zoomer | null;
   /** Zooms so that the board fills the picture. Missing until the board is found. */
@@ -58,6 +63,9 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
     const t = setTimeout(() => setSettled(true), COUNT_MS);
     return () => clearTimeout(t);
   }, [darts]);
+  const [lost, setLost] = useState(false);
+  useEffect(() => { if (!lost) return; const t = setTimeout(() => setLost(false), LOST_MS); return () => clearTimeout(t); }, [lost]);
+  useEffect(() => setLost(false), [darts, !!pull, stream]);
   const gone = useRef(false);
   const solo = !!s.cfg.solo;
   // Alone you may throw again before the last turn has closed, or while your best leg still throws. Those darts wait for your next turn.
@@ -123,7 +131,8 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
       sc.setIdle(!solo && currentTurn(now.current).p !== me);
       unsettled.current = moving.current;
       if (moving.current) sc.cameraMoving(true);
-      sc.on("boardStatus", (v) => { setBoard(v); if (v === "locked" && !moving.current) unsettled.current = false; });
+      let locked = false;
+      sc.on("boardStatus", (v) => { setBoard(v); locked = v === "locked"; if (!locked) setLost(false); if (v === "locked" && !moving.current) unsettled.current = false; });
       sc.on("board", (v) => { if (!moving.current) setPlace(v); });
       sc.on("lighting", (v) => setLight(v.ok ? "" : v.reason ?? "The light is too poor to score"));
       sc.on("framing", (v) => setFrame(v.ok ? "" : v.hint ?? "Move the phone to fit the whole board"));
@@ -141,6 +150,7 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
         thrown();
         if (!now.current.turnOver) live.send(dart);
       });
+      sc.on("unseen", () => { const g = now.current; if (locked && myTurn() && !g.turnOver && currentTurn(g).darts.length < 3 && !pulling.current) setLost(true); });
       // The count drops to nothing as the darts come out, so compare with the last one before that.
       sc.on("count", (v) => {
         if (moving.current) return;
@@ -187,7 +197,9 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
     else zoomer.set(zoom * grow);
   } : undefined;
   return {
-    pull, seen, wrong,
+    pull, seen, wrong, lost, forget: () => setLost(false),
+    // Only a loud and clear sound is worth telling the player about.
+    heard: (sure) => { const g = now.current; if (currentTurn(g).p === me && !g.confirm && !g.turnOver) scorer.current?.heard(sure > 2); },
     zoom, zoomer, fit,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     scoring,
