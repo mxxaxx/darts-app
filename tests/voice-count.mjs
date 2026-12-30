@@ -25,12 +25,13 @@ async function run(name, talk, counted, done) {
     while (Date.now() - t0 < 50000 && !done(got)) {
       const l = await p.locator(".heard").textContent({ timeout: 50 }).catch(() => null), d = (await p.locator(".darts button").allInnerTexts()).join(" ").replace(/\s+/g, " ");
       if (d !== score) { score = d; log(`darts: ${d}`); }
-      if (l && !l.startsWith("Loading") && l !== got.at(-1)) { got.push(l); log(l); if (shots) await p.screenshot({ path: `${shots}/count-${name}-${got.length}.png` }); }
+      if (l && !/^(Loading|Listening|Heard|No sound|Now I hear)/.test(l) && l !== got.at(-1)) { got.push(l); log(l); if (shots) await p.screenshot({ path: `${shots}/count-${name}-${got.length}.png` }); }
       await p.waitForTimeout(40);
     }
     assert.deepEqual(errors, []); assert.ok(done(got), `${name}: ${got.join(" | ")}`);
   } finally { if (shots) await p.screenshot({ path: `${shots}/count-${name}-end.png` }); await browser.close(); }
 }
 await run("counted", process.env.ASK, true, (g) => g.length === 3 && /^The camera sees 1 dart in the board\. Clear anyway/.test(g[0]) && /^Cleared 1 dart\./.test(g[1]) && /^Brought back 1 dart/.test(g[2]));
-await run("quick", process.env.QUICK, false, (g) => { const i = g.findIndex((l) => /^Cleared 1 dart\./.test(l)); return i >= 0 && g.slice(i).some((l) => /^The camera still sees 1 dart\./.test(l)); });
+// Whichever comes first: the count, so it asks, or the words, so it clears and tells afterwards.
+await run("quick", process.env.QUICK, false, (g) => /^The camera sees 1 dart in the board/.test(g.find((l) => /camera|Cleared/.test(l)) ?? "") || g.some((l, i) => /^The camera still sees 1 dart\./.test(l) && g.slice(0, i).some((x) => /^Cleared 1 dart\./.test(x))));
 console.log("voice count ok");

@@ -23,7 +23,7 @@ export function useFriends(me: string) {
 export function FriendPicker({ ids, picked, set }: { ids: string[]; picked: string[]; set: (v: string[]) => void }) {
   return <div class="list">{ids.map((id) => <Toggle key={id} on={picked.includes(id)} set={(v) => set(v ? [...picked, id] : picked.filter((x) => x !== id))}>{nameOf(id)}</Toggle>)}</div>;
 }
-const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2 v 2" : "1 v 1"}, first to ${c.legsToWin}${c.rated ? ", rated" : ""}`;
+const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2\u00a0v\u00a02" : "1\u00a0v\u00a01"}, first to ${c.legsToWin}${c.rated ? ", rated" : ""}`;
 
 /** The game you usually play, or null before your first one. */
 export const usual = (): Config | null => { try { const c = localStorage.getItem("cfg"); return c ? { start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, ...JSON.parse(c) } : null; } catch { return null; } };
@@ -113,7 +113,7 @@ export function Home({ me }: { me: string }) {
         {cfg ? <><Act class="fill" onAct={() => create(cfg, [])}>New game<small>{describe(cfg)}</small></Act><button class="alter" onClick={() => go("/new")}>Change</button></>
           : <button class="fill" onClick={() => go("/new")}>New game</button>}</div>
       <button class="slab green" aria-label="Practice alone" onClick={() => go("/practice")}>Practice alone{book.current && <small>Carry on where you stopped</small>}</button></div>
-    {past.friends && (past.friends.length ? <div class="stack"><h2>Challenge a friend to {(cfg ?? { start: 501 }).start}</h2><div class="mates">
+    {past.friends && (past.friends.length ? <div class="stack"><h2>Challenge a friend to {(cfg ?? { start: 501 }).start}{cfg?.rated ? ", rated" : ""}</h2><div class="mates">
       {past.friends.slice(0, past.friends.length > 4 ? 3 : 4).map((f) => <Act key={f.id} class="" onAct={() => create({ ...(cfg ?? { start: 501, doubleOut: true, legsToWin: 1 }), teamSize: 1 }, [f.id])}><Avatar id={f.id} name={f.name} size={58} /><span>{f.name}</span></Act>)}
       {past.friends.length > 4 && <button onClick={() => go("/friends")}><i>{past.friends.length - 3}</i><span>more</span></button>}</div></div>
       : <p class="dim">Play somebody once by sending the game code, or <a class="plain" href="#/friends">add a friend</a> to challenge them from here.</p>)}
@@ -131,7 +131,7 @@ export function NewGame({ me }: { me: string }) {
   return <div class="page">
     <div class="row"><h1 class="grow">New game</h1><button class="btn slim" onClick={() => go("/")}>Cancel</button></div>
     <Choice big quiet label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
-    <div class="stack"><Choice label="Rating" value={c.rated ? "r" : "c"} options={[["c", "Casual"], ["r", "Rated"]]} onPick={(v) => set({ ...c, rated: v === "r" })} />
+    <div class="stack"><Choice quiet label="Rating" value={c.rated ? "r" : "c"} options={[["c", "Casual"], ["r", "Rated"]]} onPick={(v) => set({ ...c, rated: v === "r" })} />
       <p class="dim small">{c.rated ? RATED : "Score by hand or with the camera. Ratings stay the same."}</p></div>
     <Choice quiet label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />

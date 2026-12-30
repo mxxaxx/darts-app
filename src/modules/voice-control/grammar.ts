@@ -3,6 +3,8 @@ const NUMBERS = "one two three four five six seven eight nine ten eleven twelve 
 const NUM = `(${NUMBERS.map((w, i) => `${w} {n${i + 1}}`).join("|")})`;
 const SCORE = `([a|the] ([(single {m1}|double {m2}|(treble|triple) {m3})] ${NUM} | (twentyfive|outer bull|single bull) {n25} {m1} | [double] bull {n25} {m2} | bullseye {n25} {m2} | (miss|missed) {n0}))`;
 const DART = "([the] (first dart|dart one) {i0}|[the] (second dart|dart two) {i1}|[the] (third dart|dart three) {i2}|[the] last dart {last})";
+/** How people start a sentence. */
+const WELL = "[okay|and|so|now|please|go to [the]]";
 const PHRASES = [
   `${SCORE} {score}`,
   `[no|oh|actually|sorry] (it was|it's|it is|that was|that's|that is|it should be|that should be|should be|make it|make that|change it to|change that to|change to) ${SCORE} {fix}`,
@@ -11,11 +13,15 @@ const PHRASES = [
   `correction {fix}`, `[correction] [change] ${DART} {fix}`, `(correction|change) (dart|that|it) {fix}`,
   `add [a] [dart] ${SCORE} {add}`, `add [a] dart {add}`,
   `(last|previous) (turn|round) ${DART} [is|was|to|should be] ${SCORE} {prev}`,
-  `(next leg|finish [the] leg|end [the] leg|leg over) {leg}`,
-  `(next player|next turn|end [my|the] turn|turn over|darts out) {turn}`,
-  `(no darts|no dart|clear [the] darts|clear [the] board) {none}`,
-  `(remove|delete) (${DART}|dart|that|it|that dart|the dart) {remove}`, `take (that|it) off {remove}`,
-  `(undo [that]|go back) {undo}`, `(cancel|never mind) {cancel}`, `(yes|yeah) {yes}`, `no {no}`, `what's left {left}`,
+  // "Oh, it's a different thing." The app then asks what it was.
+  `[oh|no] (it's|that's|it was|that was|that is) ([a] different (thing|one|score|number)|different|wrong|not right|incorrect) {fix}`, `wrong (score|number|one) {fix}`,
+  `[no|oh] (it's|that's|it was|that was) (not a|no) dart {remove}`,
+  `${WELL} ([start] [the] next leg|next game|new leg|finish [the] leg|end [the] leg|leg over|leg finished) [please] {leg}`,
+  `${WELL} (next [player|turn|round|person]|next three [darts]|end [my|the] turn|turn over|darts out|i'm done) [please] {turn}`,
+  `${WELL} (no darts [there]|no dart [there]|there are no darts|clear [the] darts|clear [the] board|clear [it|all|everything]) [please] {none}`,
+  `(remove|delete) (${DART}|dart|that|it|that dart|the dart) [please] {remove}`, `take (that|it) (off|out|away) {remove}`,
+  `${WELL} (undo [that|it]|go back) [please] {undo}`, `(cancel|never mind|stop) {cancel}`, `(yes|yeah|yep|sure|correct) {yes}`, `(no|nope) {no}`,
+  `(what's left|what is left|how much [is] left|how many left|what do i need|what's my score) {left}`,
 ];
 export const WORDS = [...new Set(PHRASES.join(" ").replace(/\{\w+\}/g, "").match(/[\w']+/g)!)];
 

@@ -145,12 +145,11 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(31 16 41 / .8); font: 880 19px/1 var(--num); font-stretch: 70%; padding: 0 12px; }
 .zoom button:not(.fit):not(:nth-child(2)) { font: 600 24px/1 -apple-system, system-ui, sans-serif; } .zoom .fit { margin-left: auto; font-size: 16px; }
 .warn { margin: 0; padding: 8px 10px; border-radius: var(--r); background: var(--amber); color: var(--bg); font-size: 14px; font-weight: 600; } .game .warn .btn { background: var(--bg); color: var(--sisal); flex: none; }
-
-.change { font: 880 17px/1 var(--num); font-variant-numeric: tabular-nums; padding: 6px 9px; border-radius: 8px; background: var(--panel2); } .change.up { color: var(--green-hi); } .change.down { color: #ff8d7e; }
+.change { font: 880 17px/1 var(--num); font-variant-numeric: tabular-nums; padding: 6px 9px; border-radius: var(--r); background: var(--panel2); } .change.up { color: var(--green-hi); } .change.down { color: #ff8d7e; }
 
 /* Voice control */
 .bar .ends { display: flex; } .bar .mic { min-width: 44px; display: grid; place-items: center; opacity: .75; }
-.mic.ready { color: var(--amber); opacity: 1; } .bar .mic.ready svg { background: var(--amber); color: var(--bg); border-radius: 50%; padding: 4px; box-sizing: content-box; margin: -4px; } .mic.loading { animation: mic 1s ease-in-out infinite alternate; } .mic.busy svg { transform: scale(1.25); } .mic svg { transition: transform .15s; }
+.mic.ready { color: var(--amber); opacity: 1; } .bar .mic.ready svg { background: var(--amber); color: var(--bg); border-radius: 50%; padding: 4px; box-sizing: content-box; margin: -4px; } .mic.loading { animation: mic 1s ease-in-out infinite alternate; } .bar .mic.ready svg { box-shadow: 0 0 0 calc(var(--loud, 0) * 9px) color-mix(in srgb, var(--amber) 45%, transparent); } .mic.busy svg { transform: scale(1.12); } .mic svg { transition: transform .15s, box-shadow .12s; }
 @keyframes mic { to { opacity: .3; } } @media (prefers-reduced-motion: reduce) { .mic.loading { animation: none; } }
 .heard { display: grid; place-content: center; min-height: 28px; padding: 3px 10px; border-radius: var(--r); background: var(--bg); color: var(--sisal); font: 880 19px/1.1 var(--num); font-stretch: 66%; text-wrap: balance; } .heard.ask { background: var(--amber); color: var(--bg); }
 .says { margin: 0; display: grid; gap: 2px; font-size: 14px; } .says dt { font: 880 18px/1.2 var(--num); font-stretch: 70%; } .says dd { margin: 0 0 6px; color: var(--dim); }
@@ -200,7 +199,6 @@ div.slab { position: relative; padding: 0 !important; } .slab .fill { display: b
 .board.empty { width: 210px; margin: 4px auto 10px; } .feet { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
 
 /* Practice drills */
-.slab small { display: block; margin-top: 8px; font: 600 14px/1.3 -apple-system, system-ui, sans-serif; }
 .drill { width: 100%; text-align: left; } .drill .board { width: 58px; height: 58px; flex: none; } .drill .b-num, .drill .b-rim { display: none; } .drill .b-hits g { animation: none; }
 .drill .grow > * { display: block; } .drill .best { text-align: right; } .drill .best > * { display: block; } .drill .best b { font: 880 24px/1 var(--num); font-stretch: 64%; }
 .pad .nums button.aim, .pad .wide button.aim { outline: 3px solid var(--amber); outline-offset: -3px; } .pad.d3 .nums button.aim { outline-color: var(--sisal); }
