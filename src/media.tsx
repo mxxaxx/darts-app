@@ -8,7 +8,7 @@ import { attachVideo, createBoardVideo, supabaseSignal, type BoardVideo, type Pe
 import type { DartScorer, ScorerEvents } from "./modules/dart-scorer/index.ts";
 import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
-import { mismatch, usePull, type Pull, type Seen } from "./pull";
+import { mismatch, SURE, usePull, type Pull, type Seen } from "./pull";
 import type { Play } from "./useGame";
 import { createZoomer, SIZE, type Zoomer } from "./zoom";
 
@@ -69,9 +69,11 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   const cur = currentTurn(s), turnKey = `${s.leg}.${s.turns.length}`;
   const now = useRef(s); now.current = s;
   const count = useRef<Seen | null>(null);
-  const { pull, pulled, thrown } = usePull(s, me, live, held);
+  const { pull, pullWrong, pulled, thrown } = usePull(s, me, live, held);
   const [seen, setSeen] = useState<Seen | null>(null);
   count.current = seen;
+  // The most darts the camera was sure of in this turn. It still knows once they are out.
+  const most = useRef<Seen | null>(null);
   // A dart typed in by hand may still be on its way to the count, so the two are compared once the score has been still for a while.
   const [settled, setSettled] = useState(false), fresh = useRef(settled); fresh.current = settled;
   const [speed, setSpeed] = useState<ScorerEvents["speed"] | null>(null);
@@ -166,9 +168,23 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
         if (!now.current.turnOver) live.send(dart);
       });
       // The count drops to nothing as the darts come out, so compare with the last one before that.
-      sc.on("count", (v) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); });
+      sc.on("count", (v) => {
+        if (moving.current) return;
+        if (v.seen > 0 || !count.current) setSeen(v);
+        if (v.sure < SURE) return;
+        if (v.seen > (most.current?.seen ?? 0)) most.current = v;
+        // None of the darts were scored by the camera, so it does not report them as pulled. Two darts or more, because one can be a mistake.
+        else if (v.seen === 0 && most.current && most.current.seen >= 2 && myTurn() && !pulling.current) out();
+      });
       sc.on("speed", (v) => { setSpeed(v); const q = videoFor(v); if (q) quality.current = q; video.current?.setQuality(quality.current); });
-      sc.on("dartsRemoved", () => { empty.current = true; early.current = []; if (myTurn()) pulled(fresh.current ? mismatch(now.current, count.current) : ""); setSeen(null); });
+      const out = () => {
+        empty.current = true; early.current = [];
+        const n = currentTurn(now.current).darts.length, top = most.current;
+        if (myTurn()) pulled(top && top.seen > n ? top : fresh.current ? count.current : null);
+        most.current = null;
+        setSeen(null);
+      };
+      sc.on("dartsRemoved", out);
       sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
     }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
     return () => { off = true; scorer.current?.stop(); scorer.current = null; unsettled.current = false; setPlace(null); setBoard("loading"); setLight(""); setFrame(""); };
@@ -179,6 +195,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     else if (cur.p === me) scorer.current?.resetTurn();
     scorer.current?.setIdle(!solo && cur.p !== me);
     setSeen(null);
+    most.current = null;
   }, [turnKey]);
   // Something that was not a dart does not use up one of the three.
   useEffect(() => { if (cur.p === me && cur.removed?.length) scorer.current?.expectMore(); }, [turnKey, cur.removed?.length]);
@@ -217,6 +234,10 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   }, [cur.p]);
 
   const scoring = !!stream && score && board !== "failed";
+  const wrong = pull ? pullWrong : scoring && settled && cur.p === me ? mismatch(s, seen) : "";
+  // The player stands too far away to read a warning, so it is also spoken, once a turn.
+  const warned = useRef("");
+  useEffect(() => { if (wrong && warned.current !== turnKey) { warned.current = turnKey; announce({ type: "check" }); } }, [wrong, turnKey]);
   const tip = !scoring ? "" : board === "loading" ? "Loading camera scoring. The first time takes a moment" : zooming ? "Zooming" : light || frame || (board === "locked" ? "Board found. Throw when ready" : board === "lost" ? "Lost the board. Point the phone back at it" : "Looking for the board");
   const fit = place && zoomer?.real ? () => {
     const el = mine.current!, w = el.videoWidth, h = el.videoHeight;
@@ -228,7 +249,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     else zoomer.set(zoom * grow);
   } : undefined;
   return {
-    pull, seen, wrong: scoring && settled && cur.p === me ? mismatch(s, seen) : "",
+    pull, seen, wrong,
     zoom, zoomer, fit,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,

@@ -58,6 +58,7 @@ export class ScorerCore {
   trace?: (o: unknown) => void;
   private emit: Emit; private run: RunTips; private one: RunBoard | null;
   private base: Flat | null = null; private baseCount: number[] | null = null; // the board as this turn began
+  private votes: number[][] = []; // counts from the looks at the present change
   private due = 2; private tally: number[][] = []; private counted = '';
   private refStudy: Board | null = null;
   private refSeen: Tip[] | null = null; // darts the one-picture model sees in the last settled picture
@@ -171,7 +172,8 @@ export class ScorerCore {
     // The second model knows nothing about the first one's answer: does it see a dart there now, and did it see one before?
     let here: Tip[] = [];
     if (this.one && added.length) {
-      this.refSeen ??= readTips((await this.one(ref)).tips, 0.02); here = readTips((await this.one(now)).tips, 0.02);
+      this.refSeen ??= readTips((await this.one(ref)).tips, 0.02); const r = await this.one(now); here = readTips(r.tips, 0.02);
+      if (r.count) this.votes.push(chances(r.count));
       if (epoch !== this.epoch) return;
     }
     // Plain vision, no network: is a bed broken here that was whole before?
@@ -197,7 +199,7 @@ export class ScorerCore {
       const top = rated.length ? rated[0].yes : -9;
       if (small && top < -1) { this.quiet = faint; this.forget(); return; }
       // Something changed for good but it is not a dart (light, a moved phone, a pulled dart nobody threw this turn): accept it.
-      if (L >= LIMIT.looks + (top > 0 ? 6 : top > -2 || changedAway(ref, now, []) > 0.025 ? 5 : 2)) this.settleOn(now, tiny, crisp);
+      if (L >= LIMIT.looks + (top > 0 ? 6 : top > -2 || changedAway(ref, now, []) > 0.025 ? 5 : 2)) { const votes = this.votes; this.settleOn(now, tiny, crisp); await this.report(votes); }
       return;
     }
     const taken = throwOf(fresh).slice(0, this.max - this.tips.length);
@@ -208,7 +210,9 @@ export class ScorerCore {
     }
     // A next dart may have landed while this one was judged: keep its place as it was before, so it still counts as new.
     const next = rated.filter((h) => !taken.includes(h) && h.yes > 0 && taken.every((t) => h.first > t.first && Math.hypot(t.x - h.x, t.y - h.y) > 10));
+    const votes = next.length ? [] : this.votes;
     this.settleOn(next.length ? patched(ref, now, taken, next) : now, tiny, crisp);
+    await this.report(votes);
   }
   /** Take this picture as the board to compare with from here on. */
   private settleOn(now: Flat, tiny: Flat, crisp: number): void { this.ref = now; this.refH = this.fit?.H ?? null; this.refSeen = null; this.refStudy = null; this.refSmall = tiny; this.refCrisp = crisp; this.quiet = 0; this.recount(); this.forget(); }
@@ -220,20 +224,30 @@ export class ScorerCore {
   private async count(now: Flat): Promise<void> {
     if (!this.one || !this.due) return;
     const epoch = this.epoch;
-    if (!this.baseCount && this.base) { const b = chances((await this.one(this.base)).count); if (epoch !== this.epoch) return; this.baseCount = b; this.base = null; }
     const c = chances((await this.one(now)).count);
     if (epoch !== this.epoch) return;
     this.tally.push(c);
     if (--this.due) return;
-    const mean = [0, 1, 2, 3].map((k) => this.tally.reduce((a, t) => a + t[k], 0) / this.tally.length);
+    const both = this.tally;
     this.tally = [];
+    await this.report(both);
+  }
+  /**
+   * Sends the count from the last two pictures given. The looks that judged a dart have counted already, so this is known
+   * as soon as the dart is: whoever throws fast and pulls soon leaves no time for two more pictures.
+   */
+  private async report(votes: number[][]): Promise<void> {
+    if (!this.one || votes.length < 2) return;
+    const epoch = this.epoch, two = votes.slice(-2);
+    if (!this.baseCount && this.base) { const b = chances((await this.one(this.base)).count); if (epoch !== this.epoch) return; this.baseCount = b; this.base = null; }
+    const mean = [0, 1, 2, 3].map((k) => (two[0][k] + two[1][k]) / 2);
     let seen = mean.indexOf(Math.max(...mean)), sure = mean[seen];
     // Darts that were there when the turn began do not count. The network stops at three, so then a full board proves nothing.
     const had = this.baseCount ? this.baseCount.indexOf(Math.max(...this.baseCount)) : 0;
     if (had) { sure = seen === 3 ? 0 : sure * this.baseCount![had]; seen = Math.max(0, seen - had); }
     if (this.counted !== String(seen)) { this.counted = String(seen); this.emit('count', { seen, sure }); }
   }
-  private forget(): void { this.hyps = []; this.looks = 0; this.soft = 0; this.pulled = 0; }
+  private forget(): void { this.votes = []; this.hyps = []; this.looks = 0; this.soft = 0; this.pulled = 0; }
 
   // A hint must hold for a few frames before it shows, so an arm passing by does not trigger it.
   private pend: Record<'framing' | 'lighting', { key: string; n: number }> = { framing: { key: '', n: 0 }, lighting: { key: '', n: 0 } };

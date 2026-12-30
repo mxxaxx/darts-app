@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type GameState } from "../supabase/functions/game/engine.ts";
 import type { Play } from "./useGame";
 
-export const WAIT_S = 6;
+/** Seconds until the turn passes, and how many when the camera saw darts that are not scored. */
+export const WAIT_S = 6, WAIT_WRONG_S = 15;
 /** Below this the camera is too unsure of its count to say anything: above it, 96 in 100 test counts were right. */
 export const SURE = 0.8;
 export interface Seen { seen: number; sure: number }
@@ -18,10 +19,10 @@ export function mismatch(s: GameState, c: Seen | null): string {
   return "";
 }
 
-/** What pulling the darts does: pass now, count down first, or wait for a tap. */
-export function onPull(s: GameState, me: string, wrong: string): "pass" | "count" | "ignore" {
+/** What pulling the darts does: pass now, count down first, or wait for a tap. `saw`: the camera saw darts in the board, scored or not. */
+export function onPull(s: GameState, me: string, wrong: string, saw = false): "pass" | "count" | "ignore" {
   const cur = currentTurn(s);
-  if (cur.p !== me || s.confirm || !cur.darts.length) return "ignore";
+  if (cur.p !== me || s.confirm || (!cur.darts.length && !saw)) return "ignore";
   // A finished leg cannot be undone. Against somebody else it takes a tap, alone it counts down.
   if (cur.out) return s.cfg.solo ? "count" : "ignore";
   return s.turnOver && !wrong && !s.proposal ? "pass" : "count";
@@ -31,17 +32,19 @@ export interface Pull { left: number; held: boolean; now: () => void; cancel: ()
 
 export function usePull(s: GameState, me: string, live: Play, held: boolean) {
   const cur = currentTurn(s), key = `${s.leg}.${s.turns.length}`;
-  const [at, setAt] = useState(""), [left, setLeft] = useState(WAIT_S);
+  const [at, setAt] = useState(""), [last, setLast] = useState<Seen | null>(null), [left, setLeft] = useState(WAIT_S);
   const ref = useRef(s); ref.current = s;
   const on = at === key && cur.p === me && (!cur.out || !!s.cfg.solo) && !s.confirm;
+  // What the camera counted just before the darts came out, against the score as it is now.
+  const wrong = on ? mismatch(s, last) : "", wait = wrong ? WAIT_WRONG_S : WAIT_S;
   const stop = held || !!s.proposal;
   // Any change to the darts starts the countdown again, so there is always time to see the result.
   const sig = cur.darts.map((d) => `${d.s}x${d.m}`).join();
   useEffect(() => {
     if (!on) return;
-    setLeft(WAIT_S);
+    setLeft(wait);
     if (stop) return;
-    const end = Date.now() + WAIT_S * 1000;
+    const end = Date.now() + wait * 1000;
     const t = setInterval(() => {
       const rest = Math.ceil((end - Date.now()) / 1000);
       if (rest > 0) { setLeft(rest); return; }
@@ -50,11 +53,14 @@ export function usePull(s: GameState, me: string, live: Play, held: boolean) {
       live.send({ type: "endTurn" });
     }, 200);
     return () => clearInterval(t);
-  }, [on, stop, sig, key]);
+  }, [on, stop, sig, key, wait]);
   return {
     pull: on ? { left, held: stop, now: () => { setAt(""); live.send({ type: "endTurn" }); }, cancel: () => setAt("") } as Pull : null,
-    pulled: (wrong: string) => {
-      const g = ref.current, what = onPull(g, me, wrong);
+    /** Why the score may be wrong, while it counts down. */
+    pullWrong: wrong,
+    pulled: (seen: Seen | null) => {
+      const g = ref.current, what = onPull(g, me, mismatch(g, seen), !!seen?.seen);
+      setLast(seen);
       if (what === "pass") live.send({ type: "endTurn" });
       else if (what === "count") setAt(`${g.leg}.${g.turns.length}`);
     },
