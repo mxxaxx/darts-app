@@ -20,6 +20,8 @@ export type CallerEvent =
   | { type: "next" }
   /** The turn has come to the player with this phone: "Your throw". */
   | { type: "yours" }
+  /** What to throw at in a practice drill: a bed, or a score to get. `next` puts "Next three darts" in front. */
+  | { type: "aim"; segment?: number; multiplier?: number; require?: number; next?: boolean }
   | { type: "correction"; total?: number; left?: number };
 
 export type CallerMode = "darts-and-turns" | "turns-only";
@@ -83,6 +85,11 @@ export function clipsFor(event: CallerEvent): string[] {
     case "next":
     case "yours":
       return [event.type];
+    case "aim": {
+      const { segment, multiplier = 1, require } = event;
+      const what = require ? clipsFor({ type: "require", left: require }) : segment ? clipsFor({ type: "dart", segment, multiplier: multiplier as 1 | 2 | 3 }) : [];
+      return [...(event.next ? ["next"] : []), ...what];
+    }
     case "correction":
       return event.total !== undefined && whole(event.total, 0, 180)
         ? ["correction", `n${event.total}`, ...left(event.left)]

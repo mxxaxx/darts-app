@@ -1,5 +1,6 @@
 // Works out what just happened by comparing two game states, for the voice caller.
 import { checkout, currentTurn, value, type GameState } from "../supabase/functions/game/engine.ts";
+import type { View } from "./drills";
 import type { CallerEvent } from "./modules/voice-caller/index.ts";
 
 const ready = (s: GameState, me?: string): CallerEvent[] => (currentTurn(s).p === me ? [{ type: s.cfg.solo ? "next" : "yours" }] : []);
@@ -39,5 +40,19 @@ export function diff(a: GameState | null, b: GameState | null, me?: string): Cal
   if (passed && next.t !== was.t && checkout(b.left[next.t], 3, b.cfg.doubleOut)) {
     out.push({ type: "require", left: b.left[next.t] });
   } else if (passed) out.push(...ready(b, me));
+  return out;
+}
+
+/** The same for a practice drill. `a` is null when it is opened. */
+export function diffDrill(a: { s: GameState; v: View } | null, b: { s: GameState; v: View }): CallerEvent[] {
+  const { s, v } = b, { segment, multiplier, require } = { segment: v.aim.s, multiplier: v.aim.m, require: v.aim.require };
+  const aim = (next: boolean): CallerEvent => ({ type: "aim", segment, multiplier, require, next });
+  if (!a) return s.winner === null && !currentTurn(s).darts.length && (segment || require) ? [aim(false)] : [];
+  if (a.s === s) return [];
+  if (s.winner !== null) return [{ type: "turn", total: v.score }];
+  // What is left out: totals that mean nothing here.
+  const out = diff(a.s, s).flatMap((e): CallerEvent[] => (e.type === "dart" ? [e] : e.type === "correction" ? [{ type: "correction" }] : []));
+  if (v.event && v.event !== a.v.event) out.push(v.event === "out" ? { type: "win" } : { type: "bust", left: v.aim.require });
+  if (s.turns.length > a.s.turns.length) out.push(aim(true));
   return out;
 }

@@ -6,7 +6,7 @@ import { db, gameOp, liveChannel, googleEnabled, setName, signUp } from "./api";
 import { Friends, Home, Me, NewGame, Rankings } from "./pages";
 import { Dartboard, T20 } from "./dartboard";
 import { GameScreen } from "./game";
-import { PracticeGame, PracticeHome } from "./practice-pages";
+import { DrillList, PracticeGame, PracticeHome } from "./practice-pages";
 import { Act, errText, go, toast, Toasts } from "./ui";
 
 const path = () => location.hash.replace(/^#\/?/, "").split("/");
@@ -103,7 +103,7 @@ function App() {
   const [at, arg] = route;
   if (at === "game" && arg) return <GameScreen key={arg} id={arg} me={me} />;
   if (at === "join" && arg) return <Join code={arg} />;
-  if (at === "practice") return arg === "play" ? <PracticeGame me={me} /> : <PracticeHome me={me} />;
+  if (at === "practice") return arg === "play" ? <PracticeGame me={me} /> : arg === "drills" ? <DrillList me={me} /> : <PracticeHome me={me} />;
   if (at === "new") return <NewGame me={me} />;
   return <>
     {at === "friends" ? <Friends me={me} /> : at === "rankings" ? <Rankings me={me} /> : at === "me" ? <Me me={me} name={name} /> : <Home me={me} />}

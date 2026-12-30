@@ -23,7 +23,7 @@ export interface Voice {
   settings: ComponentChildren;
 }
 
-export function useVoice(live: Play, s: GameState, me: string, media: Media, hold: (asking: boolean) => void, solo?: { finish: boolean }): Voice {
+export function useVoice(live: Play, s: GameState, me: string, media: Media, hold: (asking: boolean) => void, solo?: { finish: boolean; drill?: { aim: { task: string } } }): Voice {
   const [on, setOn] = useState(false), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [line, setLine] = useState("");
   const [asking, setAsking] = useState(false), [help, setHelp] = useState(false);
   const ctl = useRef<VoiceControl | null>(null), mem = useRef<Memory>({ ask: null, undo: null }), timer = useRef(0);
@@ -52,7 +52,7 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
     }
     // "Next three darts" sounds like "next turn" and "no darts", which mean nothing before the first dart.
     if (over && ["turn", "leg", "none"].includes(x.heard.kind) && !currentTurn(s).darts.length) return;
-    const r = command(x.heard, s, me, mem.current, { solo: !!solo, finish: solo?.finish, seen: media.scoring ? media.seen : null, pulling: !!media.pull });
+    const r = command(x.heard, s, me, mem.current, { solo: !!solo, finish: solo?.finish, aim: solo?.drill?.aim.task, seen: media.scoring ? media.seen : null, pulling: !!media.pull });
     if (!r) return;
     caller.hush();
     let ok = true;

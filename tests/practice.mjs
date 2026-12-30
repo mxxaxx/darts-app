@@ -45,5 +45,18 @@ try {
     if (i % 2) { if (n === 50) { await tap("Bull"); } else await hit(n / 2, 2); await see("You got it!"); if (i === 1) await shot("finish"); await tap("Darts out, next finish"); } else await tap("All three missed");
   }
   await see("You hit 5 of 10"); await shot("finished"); await tap("Back to practice"); await see("50%"); await p.locator(".list").scrollIntoViewIfNeeded(); await shot("history");
+  // drills: rules, a whole one by keypad, coming back in the middle, the best result, and the limit for free accounts
+  await tap("Back"); await p.getByText("Practice alone").click(); await p.getByRole("button", { name: /^Drills/ }).click(); await see("open to every account for now");
+  const open = async (n) => { await p.locator(".drill").filter({ hasText: n }).click(); };
+  await open("Bob's 27"); await see("Start with 27 points"); await shot("drill-rules"); await tap("Start drill"); await see("Hit double 1"); await shot("drill");
+  assert.equal(await p.getByRole("button", { name: "Double", exact: true }).getAttribute("aria-pressed"), "true");
+  await p.locator(".pad .aim").click(); await see("Score 29"); await tap("End turn, rest missed"); await see("Hit double 2");
+  await p.reload(); await see("Turn 2 of 21"); await tap("Menu"); await tap("Leave for now"); await see("Not finished yet"); await tap("Carry on");
+  for (let i = 2; i <= 6; i++) await tap("All three missed").then(() => p.waitForTimeout(60)); await see("That was the last one").catch(() => {});
+  await see("−"); await shot("drill-result"); await tap("Back to drills"); await see("best");
+  await open("Shanghai"); await tap("Start drill"); await p.locator(".pad .aim").click(); await tap("Menu"); await tap("End drill, no result");
+  await p.evaluate(() => localStorage.setItem("plan", "free")); await p.reload(); await see("3 of 3 free drills left today");
+  for (let i = 0; i < 3; i++) { await open("Golf"); await tap("Start drill"); await see("Hit any 1"); await tap("Menu"); await tap("End drill, no result"); }
+  await see("You have used today's free drills"); await open("Golf"); assert.equal(await p.getByRole("button", { name: "Start drill" }).isDisabled(), true); await shot("drill-limit");
   assert.deepEqual(errors, []); console.log("practice ok");
 } catch (e) { await shot("fail"); console.log(errors, await p.locator("#app").innerText()); throw e; } finally { await browser.close(); }

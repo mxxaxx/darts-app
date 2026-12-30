@@ -7,7 +7,7 @@ const setup = (o: Partial<Setup> = {}): Setup => ({ kind: "game", start: 101, do
 const D = (s: number, m = 1): Action => ({ type: "dart", s, m, src: "m" });
 const end: Action = { type: "endTurn" };
 const run = (g: Saved, ...as: Action[]) => as.reduce((x, a) => play(x, "me", a).saved, g);
-const empty = { current: null, log: [], bests: {} };
+const empty = { current: null, log: [], bests: {}, drills: {} };
 const mem = new Map<string, string>();
 beforeEach(() => {
   mem.clear();
@@ -86,5 +86,5 @@ it("resumes, and ending early keeps nothing when nothing was finished", () => {
   new LocalGame("me", loadBook("me").current!, () => {}, () => {}).send(D(20));
   expect(loadBook("me").current!.state.left[0]).toBe(81);
   endCurrent("me");
-  expect(loadBook("me")).toEqual({ current: null, log: [], bests: {} });
+  expect(loadBook("me")).toEqual({ current: null, log: [], bests: {}, drills: {} });
 });
