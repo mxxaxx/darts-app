@@ -146,7 +146,7 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 
 /* Voice control */
 .bar .ends { display: flex; } .bar .mic { min-width: 44px; display: grid; place-items: center; opacity: .75; }
-.mic.ready { color: var(--amber); opacity: 1; } .bar .mic.ready svg { background: var(--amber); color: var(--bg); border-radius: 50%; padding: 4px; box-sizing: content-box; margin: -4px; } .mic.loading { animation: mic 1s ease-in-out infinite alternate; } .mic.busy svg { transform: scale(1.25); } .mic svg { transition: transform .15s; }
+.mic.ready { color: var(--amber); opacity: 1; } .bar .mic.ready svg { background: var(--amber); color: var(--bg); border-radius: 50%; padding: 4px; box-sizing: content-box; margin: -4px; } .mic.loading { animation: mic 1s ease-in-out infinite alternate; } .bar .mic.ready svg { box-shadow: 0 0 0 calc(var(--loud, 0) * 9px) color-mix(in srgb, var(--amber) 45%, transparent); } .mic.busy svg { transform: scale(1.12); } .mic svg { transition: transform .15s, box-shadow .12s; }
 @keyframes mic { to { opacity: .3; } } @media (prefers-reduced-motion: reduce) { .mic.loading { animation: none; } }
 .heard { display: grid; place-content: center; min-height: 28px; padding: 3px 10px; border-radius: 10px; background: var(--bg); color: var(--sisal); font: 880 19px/1.1 var(--num); font-stretch: 66%; text-wrap: balance; } .heard.ask { background: var(--amber); color: var(--bg); }
 .says { margin: 0; display: grid; gap: 2px; font-size: 14px; } .says dt { font: 880 18px/1.2 var(--num); font-stretch: 70%; } .says dd { margin: 0 0 6px; color: var(--dim); }

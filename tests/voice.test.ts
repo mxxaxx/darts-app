@@ -3,6 +3,7 @@ import { apply, currentTurn, newGame, type Action, type GameState } from "../sup
 import { buildGraph, meaning, WORDS, type Heard } from "../src/modules/voice-control/grammar.ts";
 import { Resampler } from "../src/modules/voice-control/resample.ts";
 import { BETWEEN, SPELL } from "../src/modules/voice-control/tokens.ts";
+import { TAP } from "../src/modules/voice-control/index.ts";
 import { command, stillThere, type Around, type Memory } from "../src/voice-commands.ts";
 
 const T20 = [20, 3], play = (s: GameState, ...ds: (number[] | "end")[]) => ds.reduce((g, d) => apply(g, currentTurn(g).p, d === "end" ? { type: "endTurn" } : { type: "dart", s: (d as number[])[0], m: (d as number[])[1], src: "m" }).state, s);
@@ -110,4 +111,14 @@ test("resampling keeps speech tones and drops those that would fold back", () =>
     expect(Math.abs(out.length - 16000)).toBeLessThan(40);
     const mid = out.slice(2000, 14000); return Math.sqrt(mid.reduce((a, b) => a + b * b, 0) / mid.length); };
   expect(level(1000)).toBeCloseTo(Math.SQRT1_2, 1); expect(level(12000)).toBeLessThan(0.02);
+});
+
+test("the microphone tap takes sound blocks of any size", () => {
+  for (const size of [128, 480, 960, 4096]) {
+    let Tap: any, got: number[] = [];
+    new Function("registerProcessor", "AudioWorkletProcessor", TAP)((_: string, c: unknown) => { Tap = c; }, class { port = { postMessage: (b: Float32Array) => got.push(...b) }; });
+    const tap = new Tap(), n = Math.ceil(9000 / size);
+    for (let i = 0; i < n; i++) tap.process([[Float32Array.from({ length: size }, (_, k) => i * size + k)]]);
+    expect(got).toEqual(Array.from({ length: Math.floor((n * size) / 2048) * 2048 }, (_, k) => k));
+  }
 });
