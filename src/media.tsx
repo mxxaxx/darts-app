@@ -16,6 +16,8 @@ import { createZoomer, SIZE, type Zoomer } from "./zoom";
 const loadScorer = () => import("./modules/dart-scorer/index.ts");
 
 const COUNT_MS = 4000;
+/** Scoring looks at the camera every 110 ms. A phone that cannot keep up sends smaller video, because a missed dart is worse than a rough picture. */
+const videoFor = (v: ScorerEvents["speed"]) => v.model === "small" || v.frame > 110 ? "low" as const : v.frame < 80 ? "normal" as const : null;
 const pref = (k: string, d = true) => (localStorage.getItem(k) ?? (d ? "1" : "0")) === "1";
 const keep = (k: string, v: boolean) => localStorage.setItem(k, v ? "1" : "0");
 export const caller = createVoiceCaller({
@@ -63,7 +65,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   const [score, setScore] = useState(pref("camscore")), [say, setSay] = useState(pref("voice")), [each, setEach] = useState(pref("eachdart"));
   const [board, setBoard] = useState("loading"), [light, setLight] = useState(""), [frame, setFrame] = useState("");
   const [remotes, setRemotes] = useState<Record<string, MediaStream | null>>({}), [peers, setPeers] = useState<Record<string, PeerStatus>>({}), [flows, setFlows] = useState<Record<string, boolean>>({}), [waited, setWaited] = useState(false);
-  const scorer = useRef<DartScorer | null>(null), video = useRef<BoardVideo | null>(null);
+  const scorer = useRef<DartScorer | null>(null), video = useRef<BoardVideo | null>(null), quality = useRef<"normal" | "low">("normal");
   const cur = currentTurn(s), turnKey = `${s.leg}.${s.turns.length}`;
   const now = useRef(s); now.current = s;
   const count = useRef<Seen | null>(null);
@@ -165,7 +167,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
       });
       // The count drops to nothing as the darts come out, so compare with the last one before that.
       sc.on("count", (v) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); });
-      sc.on("speed", setSpeed);
+      sc.on("speed", (v) => { setSpeed(v); const q = videoFor(v); if (q) quality.current = q; video.current?.setQuality(quality.current); });
       sc.on("dartsRemoved", () => { empty.current = true; early.current = []; if (myTurn()) pulled(fresh.current ? mismatch(now.current, count.current) : ""); setSeen(null); });
       sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
     }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
@@ -193,6 +195,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
       v.on("status", (a) => setPeers((r) => ({ ...r, [a.playerId]: a.status })));
       v.on("flow", (a) => setFlows((r) => ({ ...r, [a.playerId]: a.flowing })));
       v.setThrower(currentTurn(now.current).p);
+      v.setQuality(quality.current);
       let started = false;
       ch.subscribe((st) => {
         if (st !== "SUBSCRIBED" || off || started) return;

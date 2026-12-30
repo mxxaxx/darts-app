@@ -23,7 +23,7 @@ await ctx.addInitScript(() => {
   window.sounds = []; window.cue = -1; const sizes = new WeakMap(), decode = AudioContext.prototype.decodeAudioData, start = AudioBufferSourceNode.prototype.start;
   AudioContext.prototype.decodeAudioData = async function (b) { const n = b.byteLength, r = await decode.call(this, b); sizes.set(r, n); return r; };
   AudioBufferSourceNode.prototype.start = function (...a) { if (this.buffer && sizes.has(this.buffer)) window.sounds.push(sizes.get(this.buffer)); return start.apply(this, a); };
-  const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); if (String(a[0]).includes("caller-en-gb")) { const b = await r.clone().arrayBuffer(), n = new DataView(b).getUint32(0, true); window.cue = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))).next[1]; } return r; };
+  const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); if (String(a[0]).endsWith("caller-en-gb.bin")) { const b = await r.clone().arrayBuffer(), n = new DataView(b).getUint32(0, true); window.cue = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))).next[1]; } return r; };
 });
 const tap = (t) => p.getByRole("button", { name: t, exact: true }).click(), turns = Number(process.env.TURNS ?? 3), t0 = Date.now();
 const saved = () => p.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? "{}").current?.state, `practice.${id}`);

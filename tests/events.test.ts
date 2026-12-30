@@ -42,8 +42,11 @@ it("says when it is your throw", () => {
 it("has a clip for everything it calls", async () => {
   const { readFileSync } = await import("node:fs");
   const { parsePack } = await import("../src/modules/voice-caller");
-  const file = readFileSync("public/voice/caller-en-gb.bin");
-  const clips = parsePack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer);
+  const clips = new Map(["caller-en-gb.bin", "caller-en-gb-left.bin"].flatMap((f) => {
+    const file = readFileSync(`public/voice/${f}`);
+    return [...parsePack(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer)];
+  }));
+  expect(clips.has("check")).toBe(true);
   for (let n = 1; n <= 501; n++) for (const c of clipsFor({ type: "bust", left: n })) expect(clips.has(c), c).toBe(true);
   for (let n = 1; n <= 180; n++) for (const c of [...clipsFor({ type: "turn", total: n }), ...clipsFor({ type: "require", left: n })]) expect(clips.has(c), c).toBe(true);
   for (const type of ["next", "yours", "win"] as const) expect(clips.has(clipsFor({ type })[0]), type).toBe(true);
