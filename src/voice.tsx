@@ -23,7 +23,7 @@ export interface Voice {
   settings: ComponentChildren;
 }
 
-export function useVoice(live: Play, s: GameState, me: string, media: Media, hold: (asking: boolean) => void, solo?: { finish: boolean }): Voice {
+export function useVoice(live: Play, s: GameState, me: string, media: Media, hold: (asking: boolean) => void, solo?: { finish: boolean; drill?: { aim: { task: string } } }): Voice {
   const [on, setOn] = useState(false), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [line, setLine] = useState("");
   const [asking, setAsking] = useState(false), [help, setHelp] = useState(false);
   const ctl = useRef<VoiceControl | null>(null), mem = useRef<Memory>({ ask: null, undo: null }), timer = useRef(0);
@@ -48,7 +48,7 @@ export function useVoice(live: Play, s: GameState, me: string, media: Media, hol
       if (ask && x.off < 14) tell("I didn't catch that. Say it again", ASK_MS);
       return;
     }
-    const r = command(x.heard, s, me, mem.current, { solo: !!solo, finish: solo?.finish, seen: media.scoring ? media.seen : null, pulling: !!media.pull });
+    const r = command(x.heard, s, me, mem.current, { solo: !!solo, finish: solo?.finish, aim: solo?.drill?.aim.task, seen: media.scoring ? media.seen : null, pulling: !!media.pull });
     if (!r) return;
     let ok = true;
     for (const a of r.actions) if (!(ok = live.send(a))) break;

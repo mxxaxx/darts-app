@@ -2,6 +2,7 @@
 // but the game, your best legs and your history are kept on this phone only.
 import { apply, checkout, currentTurn, newGame, type Action, type Config, type Dart, type GameState } from "../supabase/functions/game/engine.ts";
 import type { Game } from "./api";
+import { better, drillOf, drillState, playDrill, viewOf } from "./drills";
 import type { Play } from "./useGame";
 
 /** The player id of your best leg, thrown again against you. */
@@ -11,7 +12,9 @@ export const LEVELS = ["Doubles", "41 to 100", "101 to 170"];
 const RANGES = [[2, 50], [41, 100], [101, 170]];
 
 export interface Setup {
-  kind: "game" | "finish";
+  kind: "game" | "finish" | "drill";
+  /** Which drill, for that kind. */
+  drill?: string;
   start: number;
   doubleOut: boolean;
   legs: number;
@@ -28,6 +31,8 @@ export interface Session {
   won?: boolean;
   /** Finish practice: finishes hit out of finishes tried. */
   hits: number; tried: number;
+  /** A finished drill: its result. */
+  score?: number;
 }
 export interface Saved {
   setup: Setup;
@@ -36,18 +41,22 @@ export interface Saved {
   ghost?: Dart[][];
   /** The finishes to try, in order. */
   targets?: number[];
-  /** Set when this practice beat your best leg. */
+  /** What a drill asks for, when that is drawn at random. */
+  seq?: number[];
+  /** Set when this practice beat your best leg, or your best result in a drill. */
   record?: number;
 }
 export interface Book {
   current: Saved | null;
   log: Session[];
   bests: Record<string, { darts: number; turns: Dart[][] }>;
+  /** Your best result in each drill and how often you finished it. */
+  drills: Record<string, { best: number; times: number }>;
 }
 
 const key = (me: string) => `practice.${me}`;
 export function loadBook(me: string): Book {
-  const empty: Book = { current: null, log: [], bests: {} };
+  const empty: Book = { current: null, log: [], bests: {}, drills: {} };
   try { return { ...empty, ...JSON.parse(localStorage.getItem(key(me)) ?? "{}") }; } catch { return empty; }
 }
 function store(me: string, b: Book) {
@@ -65,7 +74,9 @@ export function pickTargets(level: number, random = Math.random): number[] {
 const rules = (s: Setup, start = s.start): Config =>
   ({ start, doubleOut: s.kind === "finish" || s.doubleOut, legsToWin: s.kind === "finish" ? ROUNDS + 1 : s.legs, teamSize: 1, solo: true });
 
-export function begin(setup: Setup, me: string, book: Book, targets = setup.kind === "finish" ? pickTargets(setup.level) : undefined): Saved {
+export function begin(setup: Setup, me: string, book: Pick<Book, "bests">, targets = setup.kind === "finish" ? pickTargets(setup.level) : undefined): Saved {
+  const drill = setup.kind === "drill" && drillOf(setup.drill);
+  if (drill) return { setup, seq: drill.seq?.(Math.random), state: drillState(me) };
   if (targets) return { setup, targets, state: newGame(rules(setup, targets[0]), [[me], []]) };
   const ghost = setup.against === "best" ? book.bests[bestKey(setup)]?.turns : undefined;
   const other = setup.against === "sides" ? [me] : ghost ? [GHOST] : [];
@@ -74,6 +85,8 @@ export function begin(setup: Setup, me: string, book: Book, targets = setup.kind
 
 /** One action in practice. `leg` is a leg that you finished, for your best leg. */
 export function play(g: Saved, user: string, a: Action): { saved: Saved; leg?: Dart[][] } {
+  const drill = drillOf(g.setup.drill);
+  if (drill) return { saved: { ...g, state: playDrill(drill, g.state, g.seq, user, a) } };
   const r = apply(g.state, user, a);
   let state = r.state;
   if (g.targets && a.type === "endTurn") {
@@ -96,7 +109,8 @@ export function ghostMove(g: Saved): Action | null {
 }
 
 export function summary(g: Saved, me: string, at = Date.now()): Session {
-  const s = g.state, x = s.stats[me];
+  const s = g.state, x = s.stats[me], drill = drillOf(g.setup.drill);
+  if (drill) { const v = viewOf(drill, s, g.seq); return { at, setup: g.setup, darts: v.darts, points: 0, t180: 0, hiOut: 0, bestLeg: 0, hits: 0, tried: 0, score: v.score }; }
   return {
     at, setup: g.setup, darts: x.darts, points: x.points, t180: x.t180, hiOut: x.hiOut, bestLeg: x.bestLeg,
     ...(g.ghost && s.winner !== null ? { won: s.winner === 0 } : {}),
@@ -108,7 +122,13 @@ export function summary(g: Saved, me: string, at = Date.now()): Session {
 export function endCurrent(me: string) {
   const b = loadBook(me);
   if (!b.current) return;
-  const s = summary(b.current, me);
+  const s = summary(b.current, me), drill = drillOf(b.current.setup.drill);
+  if (drill) {
+    // Half a drill has no result to compare.
+    if (b.current.state.winner === null) { store(me, { ...b, current: null }); return; }
+    const old = b.drills[drill.id];
+    b.drills[drill.id] = { best: old && !better(drill, s.score!, old.best) ? old.best : s.score!, times: (old?.times ?? 0) + 1 };
+  }
   // The best leg can win a leg before you do, and those darts of yours count as well.
   if (s.darts || s.tried) b.log = [s, ...b.log].slice(0, 200);
   store(me, { ...b, current: null });
@@ -146,6 +166,11 @@ export class LocalGame implements Play {
         if (b.bests[k]) this.saved = { ...this.saved, record: darts };
         b.bests[k] = { darts, turns: r.leg };
       }
+    }
+    const drill = drillOf(this.saved.setup.drill), old = drill && b.drills[drill.id];
+    if (drill && old && this.saved.state.winner !== null) {
+      const { score } = viewOf(drill, this.saved.state, this.saved.seq);
+      if (better(drill, score, old.best)) this.saved = { ...this.saved, record: score };
     }
     store(this.me, { ...b, current: this.saved });
     if (this.saved.state.winner !== null) endCurrent(this.me);

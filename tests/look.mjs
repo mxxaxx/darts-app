@@ -29,6 +29,9 @@ const scenes = {
   undo: { hash: "#/game/g1", games: [row(play([ton, ton, [T, T, { type: "remove", i: 1 }, [20, 1], { type: "remove", i: 1 }, { type: "edit", i: 0, s: 5, m: 3 }]]))] },
   throws: { hash: "#/game/g1", games: [row(play([ton, big, low, ton, [T]]))], act: (p) => p.getByText("Throws", { exact: true }).click() },
   match: { hash: "#/game/g1", games: [row(play(match, { start: 301 }))], long: true }, beaten: { hash: "#/game/g1", games: [row(play(match, { start: 301 }, [[bo], [me]]))], long: true },
+  setup: { hash: "#/practice/game" }, rules: { hash: "#/practice", act: (p) => p.getByText("Bob's 27").click() },
+  ...Object.fromEntries([["bobs27", ["2x1", "0x0", "2x1"]], ["halve", ["1x15", "1x15", "end", "2x16", "0x0", "0x0", "end", "1x3"]], ["121", ["3x20", "1x20", "1x1", "end"]], ["cricket", ["3x20", "1x19"]], ["ladder", ["1x20", "1x20", "0x0", "end"]], ["countup", ["3x20", "3x20", "3x20"]], ["jdc", ["1x10", "2x10", "3x10"]]]
+    .map(([id, darts]) => [`drill-${id}`, { hash: "#/practice/play", drill: { id, darts } }])),
   start: { hash: "#/game/g1", games: [row(play([]))], quick: true },
   mine: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3]]]))] }, theirs: { hash: "#/game/g1", games: [row(play([ton, [T, [5, 1]]]))] },
   finish: { hash: "#/game/g1", games: [row(play([big, ton, big, ton, [[19, 3]]]))] }, over: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3], [7, 1], [25, 2]]]))] },
@@ -40,12 +43,16 @@ const scenes = {
 const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 const bad = [];
-const jobs = Object.entries(scenes).filter(([n]) => !only || only.includes(n)).flatMap(([n, c]) => [["", {}], ["-small", { viewport: { width: 375, height: 553 } }]].filter(([tag]) => !tag || c.hash.includes("game")).map(([tag, size]) => ({ n, c, tag, size })));
+const jobs = Object.entries(scenes).filter(([n]) => !only || only.includes(n)).flatMap(([n, c]) => [["", {}], ["-small", { viewport: { width: 375, height: 553 } }]].filter(([tag]) => !tag || /game|play/.test(c.hash)).map(([tag, size]) => ({ n, c, tag, size })));
 const work = async ({ n, c, tag, size }) => {
   const ctx = await browser.newContext({ ...phone, ...size, permissions: ["camera"] }), p = await ctx.newPage(); p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => bad.push(`${n}: ${e.message}`));
   if (!c.out) await ctx.addInitScript((s) => { localStorage.setItem("sb-127-auth-token", s); localStorage.setItem("sb-wgiyjgiulywtahjmrzpu-auth-token", s); }, JSON.stringify(session));
   if (c.usual) await ctx.addInitScript(() => localStorage.setItem("cfg", JSON.stringify({ start: 501, doubleOut: true, legsToWin: 2, teamSize: 1 })));
+  if (c.drill) {
+    const state = c.drill.darts.reduce((s, d) => apply(s, me, d === "end" ? { type: "endTurn" } : { type: "dart", s: +d.split("x")[1], m: +d[0], src: "m" }).state, newGame({ ...cfg, start: 1e6, doubleOut: false, legsToWin: 1, solo: true }, [[me], []]));
+    await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [`practice.${me}`, JSON.stringify({ current: { setup: { kind: "drill", drill: c.drill.id, start: 501, doubleOut: false, legs: 1, against: "none", level: 0 }, state } })]);
+  }
   await ctx.route(/127\.0\.0\.1:54321|supabase\.co/, (r) => {
     const u = r.request().url(), one = u.includes("id=eq."), games = c.games ?? [];
     const json = u.includes("/profiles") ? (one ? [{ id: me, username: "malik" }] : Object.entries(names).map(([id, username]) => ({ id, username }))) : u.includes("/user") ? user : u.includes("leaderboard") ? rank
