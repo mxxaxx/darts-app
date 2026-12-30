@@ -5,7 +5,7 @@
  * then holds still, compare it with the last settled picture of the board and score whatever is new.
  */
 import { apply, inv, R, scaled, scoreAt, type Mat3 } from './geometry.ts';
-import { BoardMesh, voteFor } from './boardMesh.ts';
+import { BoardMesh, flightShift, voteFor } from './boardMesh.ts';
 import { change, study, voteAt, type Board } from './irregular.ts';
 import { vote } from './vote.ts';
 import { contrast, planes, type BoardFit, type Rings } from './boardFinder.ts';
@@ -31,7 +31,7 @@ export type Emit = <K extends keyof ScorerEvents>(event: K, value: ScorerEvents[
 export const TRACK = 480; // side used for tracking between full looks
 
 /** What a change must look like to count as a dart. Tuned on simulated scenes where nobody throws and on real throws. */
-export const LIMIT = { looks: 3, /** votes needed */ yes: 1.2, /** the same after many pictures that all agree */ least: 0.4, /** enough after two looks */ sure: 3.5, /** off the board */ miss: 2, focus: 0.75 };
+export const LIMIT = { looks: 3, /** votes needed */ yes: 1.2, /** the same after many pictures that all agree */ least: 0.4, /** enough after two looks */ sure: 3.5, /** off the board */ miss: 2, focus: 0.75, /** mm a flight may seem to slide because the phone moved; a resting phone stays under 4 */ slide: 8 };
 
 /** Darts land one at a time, so a second one in the same look must be clear in its own right. */
 const throwOf = <T extends { x: number; y: number; score: number }>(t: T[]): T[] =>
@@ -52,6 +52,7 @@ export class ScorerCore {
   private recent: number[] = [];
   private busy = false; private quiet = 0; private skipped = 0;
   private refCrisp = 1; private soft = 0; private pulled = 0;
+  private refH: Mat3 | null = null; // where the camera stood when `ref` was taken
   private looks = 0; private hyps: { x: number; y: number; n: number; sum: number; undo: number; away: number; seen: number; before: number; odd: number; first: number; last: number }[] = [];
   private moving = false; private rebase = false; private epoch = 0; private told = 0;
   trace?: (o: unknown) => void;
@@ -133,7 +134,7 @@ export class ScorerCore {
     if (!this.ref) { this.settleOn(now, tiny, crisp); this.base ??= now; if (!this.tips.length) this.empty = now; if (this.rebase) { this.rebase = false; this.setStatus('locked'); } return; }
     const epoch = this.epoch, ref = this.ref, diff = changedSince(ref, now), faint = changedSince(ref, now, 0.04);
     if (diff > 0.22) { this.forget(); return; } // someone is in front of the board
-    if (faint < 0.00008 && diff < 0.0006) { this.forget(); this.refSmall = tiny; await this.count(now); return; }
+    if (faint < 0.00008 && diff < 0.0006) { this.forget(); this.refSmall = tiny; this.refH = full.H; await this.count(now); return; }
     const small = diff < 0.0006;
     if (small && this.quiet > 0 && faint < this.quiet * 1.6 && ++this.skipped < 6) { await this.count(now); return; }
     this.skipped = 0;
@@ -157,6 +158,8 @@ export class ScorerCore {
     }
     this.pulled = 0;
     if (lost) return; // darts are being pulled: wait until the board is clear
+    // The phone itself has moved: darts already in the board now look different, and that is not a throw. Start from here.
+    if (this.refH && flightShift(this.refH, full.H, im) > LIMIT.slide) { this.settleOn(now, tiny, crisp); return; }
     if (this.tips.length >= this.max) return; // a turn is three darts; anything else is a hand or a pulled dart
 
     // A dart must be seen in the same place in several separate looks, and be the only thing that changed.
@@ -208,7 +211,7 @@ export class ScorerCore {
     this.settleOn(next.length ? patched(ref, now, taken, next) : now, tiny, crisp);
   }
   /** Take this picture as the board to compare with from here on. */
-  private settleOn(now: Flat, tiny: Flat, crisp: number): void { this.ref = now; this.refSeen = null; this.refStudy = null; this.refSmall = tiny; this.refCrisp = crisp; this.quiet = 0; this.recount(); this.forget(); }
+  private settleOn(now: Flat, tiny: Flat, crisp: number): void { this.ref = now; this.refH = this.fit?.H ?? null; this.refSeen = null; this.refStudy = null; this.refSmall = tiny; this.refCrisp = crisp; this.quiet = 0; this.recount(); this.forget(); }
   private recount(): void { this.due = 2; this.tally = []; this.counted = ''; }
   /**
    * How many darts are in the board, from two whole settled pictures by the one-picture network, which was trained to
@@ -260,8 +263,8 @@ export class ScorerCore {
     else if (t) hint = 'Tilt the phone up a little. The top of the board is cut off.';
     else if (b) hint = 'Tilt the phone down a little. The bottom of the board is cut off.';
     else if (big < 300) hint = 'Move the phone closer to the board.';
-    // Past about 35 degrees the network misses most darts on boards it was not trained on.
-    else if (min / big < 0.82) hint = 'Move the phone more in front of the board. The angle is too steep.';
+    // Past about 40 degrees the network still misses many darts on boards it was not trained on.
+    else if (min / big < 0.76) hint = 'Move the phone more in front of the board. The angle is too steep.';
     this.frameHint(hint);
   }
 

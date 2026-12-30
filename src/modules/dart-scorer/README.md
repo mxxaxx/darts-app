@@ -28,5 +28,7 @@ Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Wo
 Needs `npm i onnxruntime-web@1.31.1` (MIT). Vite bundles the worker, the model and the wasm file by itself; nothing to serve separately.
 
 ## Licences
-- `dart-tips.onnx` and `dart-count.onnx` were trained for this app on the DeepDarts dataset by McNally, Walters, Vats, Wong and McPhee, licensed CC BY 4.0 (https://ieee-dataport.org/open-access/deepdarts-dataset). Paid use is allowed with credit, so show that credit in the app's About page.
+- `dart-tips.onnx` and `dart-count.onnx` were trained for this app on the DeepDarts dataset by McNally, Walters, Vats, Wong and McPhee, licensed CC BY 4.0 (https://ieee-dataport.org/open-access/deepdarts-dataset).
+- `dart-tips.onnx` was also trained on these Roboflow Universe projects, all CC BY 4.0, with the pictures flattened, recoloured and combined: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip, jonas-workspace-lm7ia/dart-pose-v6. The rest of its pictures are drawn 3D boards of our own.
+- Paid use is allowed with credit, so the app must name all of them where it shows its credits.
 - onnxruntime-web: MIT.

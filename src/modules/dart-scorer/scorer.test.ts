@@ -3,7 +3,7 @@ import { apply, scoreAt } from './geometry.ts';
 import { findBoard } from './boardFinder.ts';
 import { locate } from './boardMesh.ts';
 import { ScorerCore } from './scorer.ts';
-import { FLAT } from './tipNet.ts';
+import { changedAway, FLAT } from './tipNet.ts';
 
 describe('scoreAt', () => {
   it('reads the usual beds', () => {
@@ -63,6 +63,17 @@ it('finds a small, faded board in a bright orange surround', () => {
   const p = locate(draw(0.7, [], 250, 230, [255, 70, 0], [115, 70, 65], [45, 90, 60]))!;
   expect(p).toBeTruthy();
   expect(Math.hypot(apply(p.H, 0, 0).x - 250, apply(p.H, 0, 0).y - 230)).toBeLessThan(1.5);
+});
+
+it('takes a long dart seen from the side for one dart, but not a wide change', () => {
+  const n = FLAT * FLAT, grey = new Float32Array(3 * n).fill(0.5), paint = (from: number, to: number, half: number) => {
+    const o = grey.slice();
+    for (let y = 0; y < FLAT; y++) for (let x = 0; x < FLAT; x++) { const X = (x - FLAT / 2) * 0.8, Y = (y - FLAT / 2) * 0.8; if (X > from && X < to && Math.abs(Y) < half) for (let c = 0; c < 3; c++) o[c * n + y * FLAT + x] = 0.1; }
+    return o;
+  };
+  const tip = [{ x: -90, y: 0 }];
+  expect(changedAway(grey, paint(-90, 120, 12), tip)).toBe(0);
+  expect(changedAway(grey, paint(-90, 120, 90), tip)).toBeGreaterThan(0.05);
 });
 
 describe('ScorerCore', () => {

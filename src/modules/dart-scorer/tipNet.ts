@@ -1,6 +1,6 @@
 /**
  * Finds newly landed darts by comparing two flattened pictures of the board: before and after.
- * The network (dart-tips.onnx) was trained for this app on the DeepDarts photos (CC BY 4.0).
+ * The network (dart-tips.onnx) was trained for this app on the DeepDarts photos, photos of four other boards (all CC BY 4.0, see README) and drawn 3D boards.
  */
 import { apply, type Mat3, type Point } from './geometry.ts';
 import { type Rgba } from './image.ts';
@@ -74,9 +74,12 @@ export function changedSince(before: Flat, after: Flat, level = 0.09): number {
   return c / t;
 }
 
-/** The same share, but only for the parts of the board that a dart at one of these places could not cover. */
-export function changedAway(before: Flat, after: Flat, darts: { x: number; y: number }[], level = 0.07, reach = 110): number {
-  const n = FLAT * FLAT, [gr, gg, gb] = gains(before, after); let c = 0, t = 0;
+/**
+ * The same share, but only for the parts of the board that a dart at one of these places could not cover.
+ * Darts stick out of the board, so from the side one covers a long narrow strip that starts at its tip, in whichever direction.
+ */
+export function changedAway(before: Flat, after: Flat, darts: { x: number; y: number }[], level = 0.07, reach = 110, wide = 30): number {
+  const n = FLAT * FLAT, [gr, gg, gb] = gains(before, after); let t = 0, far: number[] = [];
   for (let y = 24; y < FLAT - 24; y += 4) for (let x = 24; x < FLAT - 24; x += 4) {
     const X = (x + 2 - FLAT / 2) * MM, Y = (y + 2 - FLAT / 2) * MM;
     if (X * X + Y * Y > 175 * 175 || darts.some((d) => Math.hypot(d.x - X, d.y - Y) < reach)) continue;
@@ -85,9 +88,18 @@ export function changedAway(before: Flat, after: Flat, darts: { x: number; y: nu
       const p = (y + j) * FLAT + x + i;
       r += Math.min(1, before[p] * gr) - after[p]; g += Math.min(1, before[n + p] * gg) - after[n + p]; u += Math.min(1, before[2 * n + p] * gb) - after[2 * n + p];
     }
-    t++; if ((Math.abs(r) + Math.abs(g) + Math.abs(u)) / 48 > level) c++;
+    t++; if ((Math.abs(r) + Math.abs(g) + Math.abs(u)) / 48 > level) far.push(X, Y);
   }
-  return t ? c / t : 0;
+  for (const d of darts) {
+    let left = far;
+    for (let a = 0; a < 360 && far.length; a += 10) {
+      const c = Math.cos((a * Math.PI) / 180), s = Math.sin((a * Math.PI) / 180), rest: number[] = [];
+      for (let i = 0; i < far.length; i += 2) { const x = far[i] - d.x, y = far[i + 1] - d.y; if (x * c + y * s < 0 || Math.abs(y * c - x * s) > wide) rest.push(far[i], far[i + 1]); }
+      if (rest.length < left.length) left = rest;
+    }
+    far = left;
+  }
+  return t ? far.length / 2 / t : 0;
 }
 
 /** The new picture, but with the old one kept wherever a point of `keep` is nearer than every point of `take`. */
