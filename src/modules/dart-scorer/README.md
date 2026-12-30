@@ -20,7 +20,7 @@ Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Wo
 
 ## How it works
 1. `boardFinder.ts` finds the board in any frame (wires meet at the bull, ring colours, then an exact fit on every wire). It measures this board's own ring widths and follows the board when the phone moves.
-2. `tipNet.ts` flattens the picture to a straight-on view and compares the board before and after a throw with a small network (`assets/dart-tips.onnx`, 3.6 MB).
+2. `tipNet.ts` flattens the picture to a straight-on view and compares the board before and after a throw with a small network (`assets/dart-tips.onnx`, 8.1 MB). A phone that needs more than 300 ms for one run gets `dart-tips-small.onnx` instead (3.6 MB, about half the work).
 3. `boardMesh.ts` lines every picture up, and `vote.ts` adds up three opinions: that network, a second one that looks at a single picture and also counts the darts, up to three (`dart-count.onnx`, 3.9 MB), and `irregular.ts`, plain vision without a network.
 4. `scorer.ts` decides when the picture is settled, which darts are new, and when the darts were pulled.
 
@@ -28,7 +28,7 @@ Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Wo
 Needs `npm i onnxruntime-web@1.31.1` (MIT). Vite bundles the worker, the model and the wasm file by itself; nothing to serve separately.
 
 ## Licences
-- `dart-tips.onnx` and `dart-count.onnx` were trained for this app on the DeepDarts dataset by McNally, Walters, Vats, Wong and McPhee, licensed CC BY 4.0 (https://ieee-dataport.org/open-access/deepdarts-dataset).
-- `dart-tips.onnx` was also trained on these Roboflow Universe projects, all CC BY 4.0, with the pictures flattened, recoloured and combined: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip, jonas-workspace-lm7ia/dart-pose-v6. The rest of its pictures are drawn 3D boards of our own.
+- `dart-tips.onnx`, `dart-tips-small.onnx` and `dart-count.onnx` were trained for this app on the DeepDarts dataset by McNally, Walters, Vats, Wong and McPhee, licensed CC BY 4.0 (https://ieee-dataport.org/open-access/deepdarts-dataset).
+- All three were also trained on these Roboflow Universe projects, all CC BY 4.0, with the pictures flattened, recoloured and combined: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip, jonas-workspace-lm7ia/dart-pose-v6. The rest of the pictures are drawn 3D boards of our own.
 - Paid use is allowed with credit, so the app must name all of them where it shows its credits.
 - onnxruntime-web: MIT.

@@ -1,5 +1,6 @@
 // Practice alone with nothing but the camera: a recorded turn plays over and over, and after "Turn on the camera" nobody touches the phone.
 // CLIP is an .mjpeg file at 30 fps, which Chrome repeats. TURNS is how many turns must pass, WANT the darts of each, such as "3 3 19".
+// It must start with about 4 seconds of empty board: the scorer needs that long to load and time itself.
 import { chromium, devices } from "playwright";
 import assert from "node:assert/strict";
 const base = process.env.APP_URL ?? "http://localhost:5173/", shots = process.env.SHOTS;

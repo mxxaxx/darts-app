@@ -3,6 +3,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import pairUrl from './assets/dart-tips.onnx?url';
+import smallUrl from './assets/dart-tips-small.onnx?url';
 import oneUrl from './assets/dart-count.onnx?url';
 import { ScorerCore, TRACK } from './scorer.ts';
 import { FLAT } from './tipNet.ts';
@@ -11,6 +12,8 @@ const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 /** How long this phone takes: per camera frame, and per network run. */
 const spent: number[] = [], frames: number[] = [];
 const middle = (a: number[]) => Math.round([...a].sort((p, q) => p - q)[a.length >> 1] ?? 0);
+/** A phone that needs longer than this (ms) for one run of the main network uses the smaller one, about half the work. */
+const SLOW = 300;
 let core: ScorerCore | null = null;
 let small: OffscreenCanvas, big: OffscreenCanvas;
 
@@ -28,13 +31,20 @@ async function init() {
   small = new OffscreenCanvas(1, 1); big = new OffscreenCanvas(1, 1);
   const load = async (url: string, input: string, ch: number) => {
     const s = await ort.InferenceSession.create(new URL(url, self.location.href).href, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
-    return async (x: Float32Array) => {
+    const run = async (x: Float32Array) => {
       const t = performance.now(), r = await s.run({ [input]: new ort.Tensor('float32', x, [1, ch, FLAT, FLAT]) });
       spent.push(performance.now() - t);
       return { tips: r.tips.data as Float32Array, count: r.count?.data as Float32Array };
     };
+    return Object.assign(run, { free: () => s.release() });
   };
-  const [pair, one] = await Promise.all([load(pairUrl, 'pair', 6), load(oneUrl, 'image', 3)]);
+  const [wide, one] = await Promise.all([load(pairUrl, 'pair', 6), load(oneUrl, 'image', 3)]);
+  // Time it once it is warm. What is in the picture makes no difference to the time.
+  let pair = wide;
+  const still = new Float32Array(6 * FLAT * FLAT);
+  for (let i = 0; i < 3; i++) await wide(still);
+  if (Math.min(...spent.slice(-2)) > SLOW) { pair = await load(smallUrl, 'pair', 6); await wide.free(); await pair(still); }
+  spent.length = 0;
   core = new ScorerCore(async (x) => (await pair(x)).tips, (event, value) => post({ event, value }), one);
   post({ ready: true });
 }
