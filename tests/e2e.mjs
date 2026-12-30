@@ -45,13 +45,13 @@ try {
   await a.getByText("To finish:").waitFor(); await a.hit(20, 3); await a.hit(14); await a.hit(7);
   await a.locator(".darts button").nth(2).click(); await a.hit(7, 2); await a.shot("out"); await a.tap_("Finish leg");
   await b.getByText("changed by hand").waitFor(); await b.shot("confirm"); await b.tap_("Yes, leg over");
-  await a.getByText("You won").waitFor(); await b.getByText(`${A} won`).waitFor(); await a.locator(".change.up", { hasText: "+20" }).waitFor(); await b.locator(".change.down", { hasText: "−20" }).waitFor(); await a.shot("won");
-  await a.tap_("Rematch"); await b.tap_("Join the rematch"); await a.locator(".card", { hasText: A }).getByText("1020").waitFor(); await a.shot("lobby2"); await a.tap_("Start game");
+  await a.getByText("You won").waitFor(); await b.getByText(`${A} won`).waitFor(); if (await a.locator(".change").count()) throw new Error("a casual game changed ratings"); await a.shot("won");
+  await a.tap_("Rematch"); await b.tap_("Join the rematch"); await a.tap_("Start game");
   await a.getByRole("button", { name: "Treble" }).waitFor();
   // a dropped connection must not lose or double a dart
   await a.context().setOffline(true); await a.hit(20); await a.hit(19); await a.getByText("Reconnecting").waitFor(); await a.context().setOffline(false);
   await b.locator(".score .n", { hasText: "62" }).waitFor(); await a.reload(); await a.locator(".score .n", { hasText: "62" }).waitFor();
-  await a.goto(base + "#/rankings"); await a.locator(".ladder .me").waitFor(); await a.shot("rank"); await a.goto(base + "#/me"); await a.locator(".band", { hasText: "three-dart average" }).waitFor(); await a.locator(".lines", { hasText: "1020" }).waitFor(); await a.locator(".people a", { hasText: `You beat ${B}` }).waitFor(); await a.shot("me");
+  await a.goto(base + "#/rankings"); await a.locator(".ladder .me").waitFor(); await a.shot("rank"); await a.goto(base + "#/me"); await a.locator(".band", { hasText: "three-dart average" }).waitFor(); await a.locator(".lines", { hasText: "Games won" }).waitFor(); await a.locator(".people a", { hasText: `You beat ${B}` }).waitFor(); await a.shot("me");
   await a.goto(base + "#/friends"); await a.locator(".people a", { hasText: B }).click(); await a.locator(".duel", { hasText: "1 to 0" }).waitFor(); await a.shot("player");
   // the start screen: last game, streak, and one tap to challenge a friend to the usual game
   await a.goto(base + "#/"); await a.getByText(`You beat ${B}`).waitFor(); await a.getByText("day in your streak").waitFor(); await a.shot("start");

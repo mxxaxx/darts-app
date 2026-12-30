@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, setName, type Game } from "./api";
+import { RATED } from "./game";
 import { Dartboard, T20 } from "./dartboard";
 import { loadBook } from "./practice";
 import { streak, weekday } from "./streak";
@@ -22,7 +23,7 @@ export function useFriends(me: string) {
 export function FriendPicker({ ids, picked, set }: { ids: string[]; picked: string[]; set: (v: string[]) => void }) {
   return <div class="list">{ids.map((id) => <Toggle key={id} on={picked.includes(id)} set={(v) => set(v ? [...picked, id] : picked.filter((x) => x !== id))}>{nameOf(id)}</Toggle>)}</div>;
 }
-const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2 v 2" : "1 v 1"}, first to ${c.legsToWin}`;
+const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2 v 2" : "1 v 1"}, first to ${c.legsToWin}${c.rated ? ", rated" : ""}`;
 
 /** The game you usually play, or null before your first one. */
 export const usual = (): Config | null => { try { const c = localStorage.getItem("cfg"); return c ? { start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, ...JSON.parse(c) } : null; } catch { return null; } };
@@ -130,6 +131,8 @@ export function NewGame({ me }: { me: string }) {
   return <div class="page">
     <div class="row"><h1 class="grow">New game</h1><button class="btn slim" onClick={() => go("/")}>Cancel</button></div>
     <Choice big quiet label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
+    <div class="stack"><Choice label="Rating" value={c.rated ? "r" : "c"} options={[["c", "Casual"], ["r", "Rated"]]} onPick={(v) => set({ ...c, rated: v === "r" })} />
+      <p class="dim small">{c.rated ? RATED : "Score by hand or with the camera. Ratings stay the same."}</p></div>
     <Choice quiet label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
     <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle></div>

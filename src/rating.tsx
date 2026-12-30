@@ -20,7 +20,7 @@ const Change = ({ by }: { by: number }) => <span class={`change ${by < 0 ? "down
 /** Everyone's new rating after a finished game. */
 export function RatingChange({ game, s }: { game: string; s: GameState }) {
   // The server leaves out games that somebody resigned before both sides had thrown.
-  const counts = !s.resigned || s.leg > 1 || s.turns.length > 2;
+  const counts = !!s.cfg.rated && (!s.resigned || s.leg > 1 || s.turns.length > 2);
   const [rated, set] = useState<{ user_id: string; rating_before: number; rating_after: number }[]>([]);
   useEffect(() => {
     if (!counts) return;
@@ -35,6 +35,7 @@ export function RatingChange({ game, s }: { game: string; s: GameState }) {
     })();
     return () => { live = false; };
   }, [game]);
+  if (!s.cfg.rated) return null;
   if (!counts) return <p class="dim">This game ended too early to change the ratings.</p>;
   if (!rated.length) return null;
   return <div class="stack"><h2>Ratings</h2><div class="list">{s.teams.flat().map((p) => {

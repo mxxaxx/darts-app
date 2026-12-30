@@ -23,7 +23,7 @@ assert.equal((await x.from("friendships").select()).data.length, 0);
 // game
 const ok = async (c, body) => { const r = await call(c, "game", body); assert.ok(r.game, r.error); return r.game; };
 const bad = async (c, body) => { const r = await call(c, "game", body); assert.ok(r.error, "should fail"); return r.error; };
-let g = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1 }, invite: [b.me, x.me] });
+let g = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1, rated: true }, invite: [b.me, x.me] });
 assert.deepEqual(g.invited, [b.me], "only friends can be invited");
 assert.equal((await b.from("games").select().eq("id", g.id)).data.length, 1);
 assert.equal((await x.from("games").select().eq("id", g.id)).data.length, 0);
@@ -43,6 +43,10 @@ await bad(x, act(x, { type: "resign" }));
 // signalling channel is for players only
 const joinCh = (c) => new Promise(async (r) => { await c.realtime.setAuth((await c.auth.getSession()).data.session.access_token); c.channel(`game:${g.id}`, { config: { private: true } }).subscribe((s) => (s === "SUBSCRIBED" || s === "CHANNEL_ERROR") && r(s)); });
 assert.equal(await joinCh(a), "SUBSCRIBED"); assert.equal(await joinCh(x), "CHANNEL_ERROR");
+// a rated game takes no dart that was typed in, whatever the phone sends
+assert.equal(g.cfg.rated, true);
+assert.match(await bad(a, act(a, { type: "dart", s: 20, m: 3, src: "m" })), /camera/);
+assert.match(await bad(a, act(a, { type: "dart", s: 20, m: 3 })), /camera/);
 // same action twice, at once
 const t0 = Date.now();
 await Promise.all([1, 2].map(() => ok(a, act(a, { type: "dart", s: 17, m: 3, src: "c", conf: 0.93 }, "one"))));
@@ -67,7 +71,7 @@ for (const f of ["rating", "best_rating", "rated_games"]) assert.ok((await a.fro
 assert.ok((await a.rpc("rate_game", { p_game: g.id })).error, "players cannot rate a game");
 // games ending at the same moment all count, once each
 const many = await Promise.all(Array.from({ length: 6 }, async (_, i) => {
-  const h = i % 2 ? a : b, o = i % 2 ? b : a, m = await ok(h, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1 } });
+  const h = i % 2 ? a : b, o = i % 2 ? b : a, m = await ok(h, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1, rated: true } });
   await ok(o, { op: "join", code: m.code }); await ok(h, { op: "start", id: m.id });
   await ok(h, { op: "act", id: m.id, action: { type: "endTurn" } }); await ok(o, { op: "act", id: m.id, action: { type: "endTurn" } });
   return m;
@@ -77,11 +81,17 @@ const after = (await a.from("profiles").select("id,rating,rated_games").in("id",
 for (const p of after) assert.equal(p.rated_games, 7);
 assert.ok(after.find((p) => p.id === a.me).rating > 1090); assert.equal(after[0].rating + after[1].rating, 2000);
 // resigning before both have thrown changes nothing
-const early = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1 } });
+const early = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1, rated: true } });
 await ok(b, { op: "join", code: early.code }); await ok(a, { op: "start", id: early.id }); await ok(a, { op: "act", id: early.id, action: { type: "resign" } });
 assert.equal((await rated(a, early.id)).length, 0);
+// a casual game takes typed darts and leaves the ratings alone
+const cas = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1, rated: "yes" } }); assert.equal(cas.cfg.rated, undefined);
+await ok(b, { op: "join", code: cas.code }); await ok(a, { op: "start", id: cas.id });
+for (const action of [{ type: "dart", s: 17, m: 3, src: "m" }, { type: "dart", s: 25, m: 2, src: "m" }, { type: "endTurn" }]) await ok(a, { op: "act", id: cas.id, action });
+assert.equal((await a.from("game_results").select().eq("game_id", cas.id)).data.length, 1); assert.equal((await rated(a, cas.id)).length, 0);
+assert.equal((await a.from("profiles").select("rated_games").eq("id", a.me).single()).data.rated_games, 7);
 const [r1, r2] = await Promise.all([ok(a, { op: "rematch", id: g.id }), ok(b, { op: "rematch", id: g.id })]);
-assert.equal(r1.id, r2.id, "both land in the same rematch");
+assert.equal(r1.id, r2.id, "both land in the same rematch"); assert.equal(r1.cfg.rated, true);
 await new Promise((r) => setTimeout(r, 800));
 assert.ok(seen >= 5, "live updates arrive: " + vs);
 console.log("backend ok, live updates:", seen);

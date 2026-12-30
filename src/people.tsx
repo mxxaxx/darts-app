@@ -73,7 +73,7 @@ export function Rankings({ me }: { me: string }) {
         <strong>{one ? avg(r) : r.rating ?? "–"}</strong></a></li>)}</ol></div>}
     {got && !rows.some((r) => r.id === me) && <div class="stack"><p>{one ? `Finish a game of ${one} and you are on the board.` : "Finish a game and you are on the board."}</p><button class="btn main wide" onClick={() => go("/new")}>New game</button></div>}
     {rows.length === 1 && rows[0].id === me && friends && <p class="dim"><a class="plain" href="#/friends">Add a friend</a> to see who is ahead.</p>}
-    {rows.length > 0 && !one && <p class="dim small">Everyone starts at 1000. Winning an online game raises your rating, and beating a higher rated player raises it more.</p>}
+    {rows.length > 0 && !one && <p class="dim small">Everyone starts at 1000. Winning a rated game raises your rating, and beating a higher rated player raises it more. Practice and casual games do not count.</p>}
   </div>;
 }
 
