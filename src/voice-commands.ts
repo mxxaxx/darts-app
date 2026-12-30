@@ -30,8 +30,6 @@ export interface Reply {
   ask?: Ask | null;
   undo?: Undo | null;
   pull?: "now" | "cancel";
-  /** Let the caller say what is left. */
-  left?: number;
 }
 
 const ORDER = ["first", "second", "third"];
@@ -98,8 +96,7 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     case "cancel": return a.pulling ? say("Okay, still your turn", { pull: "cancel" }) : ask ? say("Okay") : null;
     case "no": return ask ? say("Okay") : null;
     case "yes": return ask?.kind !== "sure" || !my || wait ? null : ask.what === "turn" ? (cur.out && !a.finish ? say("You finished the leg. Say \"next leg\"") : pass()) : n ? clear() : null;
-    case "left": if (a.aim) return say(a.aim, { ask });
-      return say(`${s.left[cur.t]} left`, { left: s.left[cur.t], ask });
+    case "left": return say(a.aim ?? `${s.left[cur.t]} left`, { ask });
   }
   // People talk about scores all the time, so a score alone only counts as an answer.
   if (h.kind === "score" && !ask) return null;
