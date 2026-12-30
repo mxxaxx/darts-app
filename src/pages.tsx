@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, setName, type Game } from "./api";
 import { Dartboard, T20 } from "./dartboard";
+import { RATED } from "./game";
+import { Rating } from "./rating";
 import { loadBook } from "./practice";
 import { streak, weekday } from "./streak";
 import { Act, Avatar, Choice, go, toast, Toggle } from "./ui";
@@ -22,7 +24,7 @@ export function useFriends(me: string) {
 export function FriendPicker({ ids, picked, set }: { ids: string[]; picked: string[]; set: (v: string[]) => void }) {
   return <div class="list">{ids.map((id) => <Toggle key={id} on={picked.includes(id)} set={(v) => set(v ? [...picked, id] : picked.filter((x) => x !== id))}>{nameOf(id)}</Toggle>)}</div>;
 }
-const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2\u00a0v\u00a02" : "1\u00a0v\u00a01"}, first to ${c.legsToWin}`;
+const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2\u00a0v\u00a02" : "1\u00a0v\u00a01"}, first to ${c.legsToWin}${c.rated ? ", rated" : ""}`;
 
 /** The game you usually play, or null before your first one. */
 const usual = (): Config | null => { try { const c = localStorage.getItem("cfg"); return c ? { start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, ...JSON.parse(c) } : null; } catch { return null; } };
@@ -112,7 +114,7 @@ export function Home({ me }: { me: string }) {
         {cfg ? <><Act class="fill" onAct={() => create(cfg, [])}>New game<small>{describe(cfg)}</small></Act><button class="alter" onClick={() => go("/new")}>Change</button></>
           : <button class="fill" onClick={() => go("/new")}>New game</button>}</div>
       <button class="slab green" aria-label="Practice alone" onClick={() => go("/practice")}>Practice alone{book.current && <small>Carry on where you stopped</small>}</button></div>
-    {past.friends && (past.friends.length ? <div class="stack"><h2>Challenge a friend to {(cfg ?? { start: 501 }).start}</h2><div class="mates">
+    {past.friends && (past.friends.length ? <div class="stack"><h2>Challenge a friend to {(cfg ?? { start: 501 }).start}{cfg?.rated ? ", rated" : ""}</h2><div class="mates">
       {past.friends.slice(0, past.friends.length > 4 ? 3 : 4).map((f) => <Act key={f.id} class="" onAct={() => create({ ...(cfg ?? { start: 501, doubleOut: true, legsToWin: 1 }), teamSize: 1 }, [f.id])}><Avatar id={f.id} name={f.name} size={58} /><span>{f.name}</span></Act>)}
       {past.friends.length > 4 && <button onClick={() => go("/friends")}><i>{past.friends.length - 3}</i><span>more</span></button>}</div></div>
       : <p class="dim">Play somebody once by sending the game code, or <a class="plain" href="#/friends">add a friend</a> to challenge them from here.</p>)}
@@ -130,6 +132,8 @@ export function NewGame({ me }: { me: string }) {
   return <div class="page">
     <div class="row"><h1 class="grow">New game</h1><button class="btn slim" onClick={() => go("/")}>Cancel</button></div>
     <Choice big quiet label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
+    <div class="stack"><Choice quiet label="Rating" value={c.rated ? "r" : "c"} options={[["c", "Casual"], ["r", "Rated"]]} onPick={(v) => set({ ...c, rated: v === "r" })} />
+      <p class="dim small">{c.rated ? RATED : "Score by hand or with the camera. Ratings stay the same."}</p></div>
     <Choice quiet label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
     <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle></div>
@@ -163,7 +167,7 @@ export function Friends({ me }: { me: string }) {
   </div>;
 }
 
-interface Rank { id: string; username: string; games: number; wins: number; avg3: number; t180: number; t140: number; t100: number; hi_out: number; best_leg: number | null }
+interface Rank { id: string; username: string; games: number; wins: number; avg3: number; t180: number; t140: number; t100: number; hi_out: number; best_leg: number | null; rating: number | null; best_rating: number }
 export function Rankings({ me }: { me: string }) {
   const [start, setStart] = useState(0), [who, setWho] = useState<"f" | "a">("f"), [rows, set] = useState<Rank[] | null>(null);
   useEffect(() => {
@@ -174,9 +178,10 @@ export function Rankings({ me }: { me: string }) {
   return <div class="page"><h1>Rankings</h1>
     <div class="stack"><div class="seg">{([["f", "Friends"], ["a", "Everyone"]] as const).map(([v, t]) => <button key={v} aria-pressed={who === v} onClick={() => setWho(v)}>{t}</button>)}</div>
       <div class="seg">{[0, 501, 301, 101].map((v) => <button key={v} aria-pressed={start === v} onClick={() => setStart(v)}>{v || "All"}</button>)}</div></div>
-    {rows && (rows.length ? <table><thead><tr><th>#</th><th>Player</th><th>Won</th><th>Played</th><th>Average</th></tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={r.id} class={r.id === me ? "me" : ""}><td>{i + 1}</td><td>{r.username}</td><td>{r.wins}</td><td>{r.games}</td><td>{Number(r.avg3).toFixed(1)}</td></tr>)}</tbody></table>
+    {rows && (rows.length ? <table><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Won</th><th>Average</th></tr></thead>
+      <tbody>{rows.map((r, i) => <tr key={r.id} class={r.id === me ? "me" : ""}><td>{i + 1}</td><td>{r.username}</td><td><b>{r.rating ?? "–"}</b></td><td>{r.wins} of {r.games}</td><td>{Number(r.avg3).toFixed(1)}</td></tr>)}</tbody></table>
       : <p class="dim">No finished games here yet.</p>)}
+    <p class="dim small">Everyone starts at 1000. Winning a rated game raises your rating, and beating a higher rated player raises it more. There is one rating for all game types. Practice and casual games do not count.</p>
   </div>;
 }
 
@@ -185,6 +190,7 @@ export function Me({ me, name }: { me: string; name: string }) {
   useEffect(() => { db.rpc("leaderboard", { p_friends: true }).then(({ data }) => set((data as Rank[] | null)?.find((r) => r.id === me) ?? null)); }, []);
   const box = (v: unknown, t: string) => <div><b>{String(v)}</b><span>{t}</span></div>;
   return <div class="page"><h1>{name}</h1>
+    <Rating id={me} />
     {s ? <div class="statgrid">{box(s.wins, "games won")}{box(s.games, "games played")}{box(Number(s.avg3).toFixed(1), "3-dart average")}
       {box(s.t180, "180s")}{box(s.t140, "140 or more")}{box(s.t100, "100 or more")}{box(s.hi_out || "–", "highest finish")}{box(s.best_leg ?? "–", "fewest darts in a leg")}</div>
       : s === null && <p class="dim">Your stats appear after your first finished game.</p>}

@@ -4,12 +4,16 @@ import { gameOp, nameOf, type Game } from "./api";
 import { minus, result, type Drill, type View } from "./drills";
 import { GHOST } from "./practice";
 import { FriendPicker, useFriends } from "./pages";
+import { RatingChange, useRatings } from "./rating";
 import { Act, go, Sheet, toast } from "./ui";
 import { useGame, type Play } from "./useGame";
 import { Dartboard } from "./dartboard";
 import { fit, Show } from "./show";
 import { MediaView, useMedia } from "./media";
 import { MicButton, useVoice } from "./voice";
+
+/** What rated means, for the screens where you start or join a game. */
+export const RATED = "Rated: the result changes your rating. Only darts the camera sees count, and the other side has to agree to every correction.";
 
 export function GameScreen({ id, me }: { id: string; me: string }) {
   const g = useGame(id, me, toast), s = g.view();
@@ -23,12 +27,13 @@ export function GameScreen({ id, me }: { id: string; me: string }) {
 function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }) {
   const full = g.teams.every((t) => t.length === g.cfg.teamSize), host = g.host === me;
   const { friends } = useFriends(me);
-  const [picked, pick] = useState<string[]>([]);
+  const [picked, pick] = useState<string[]>([]), rating = useRatings(g.players);
   const link = `${location.origin}${location.pathname}#/join/${g.code}`;
   const free = friends.filter((f) => !g.players.includes(f) && !g.invited.includes(f));
   if (!g.players.includes(me)) return <div class="page"><h1>{nameOf(g.host)} invited you</h1><button class="btn main" onClick={() => go(`/join/${g.code}`)}>Join game</button></div>;
   return <div class="page">
-    <div><h1>{g.cfg.start}, first to {g.cfg.legsToWin}</h1><p class="dim">{g.cfg.doubleOut ? "Finish on a double" : "Finish on anything"}</p></div>
+    <div><h1>{g.cfg.start}, first to {g.cfg.legsToWin}</h1><p class="dim">{g.cfg.doubleOut ? "Finish on a double" : "Finish on anything"}</p>
+      <p class="dim">{g.cfg.rated ? RATED : "Casual: ratings stay the same."}</p></div>
     {!full && <div class="stack"><h2>Game code</h2><div class="code">{g.code}</div>
       <Act class="btn wide" onAct={async () => {
         const d = { title: "Darts", text: `Play me at ${g.cfg.start}. Code ${g.code}`, url: link };
@@ -36,7 +41,7 @@ function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }
         else { await navigator.clipboard.writeText(link); toast("Link copied"); }
       }}>Send invite link</Act></div>}
     <div class="sides">{([0, 1] as const).map((t) => <div class={`card stack ${g.teams[t].includes(me) ? "mine" : ""}`} key={t}><h2>{g.cfg.teamSize === 2 ? `Team ${t + 1}` : t ? "Throws second" : "Throws first"}</h2>
-      {Array.from({ length: g.cfg.teamSize }, (_, i) => g.teams[t][i] ? <b key={i}>{nameOf(g.teams[t][i])}</b> : <span key={i} class="dim">Open</span>)}
+      {Array.from({ length: g.cfg.teamSize }, (_, i) => g.teams[t][i] ? <div key={i}><b>{nameOf(g.teams[t][i])}</b> <span class="dim small">{g.cfg.rated && rating[g.teams[t][i]]}</span></div> : <span key={i} class="dim">Open</span>)}
       {!g.teams[t].includes(me) && g.teams[t].length < g.cfg.teamSize && <Act class="btn slim" onAct={async () => take(await gameOp({ op: "join", code: g.code, team: t }))}>Move here</Act>}</div>)}</div>
     {!full && free.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={free} picked={picked} set={pick} />
       <Act class="btn" disabled={!picked.length} onAct={async () => { take(await gameOp({ op: "invite", id: g.id, invite: picked })); pick([]); }}>Invite</Act></div>}
@@ -100,6 +105,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   const canFix = !p && !s.confirm;
   const quiet = Date.now() - Date.parse(row.updated_at) > 10 * 60e3;
 
+  const rated = !!s.cfg.rated;
   // The camera takes the place of the keypad until you tap a dart or ask for the keypad.
   const camera = media.scoring && !byHand && sel === null && !s.confirm;
   // The whole screen takes the colour of the side that throws: red for yours, green for theirs.
@@ -107,7 +113,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   useEffect(() => { document.documentElement.dataset.turn = side; return () => { delete document.documentElement.dataset.turn; }; }, [side]);
   return <div class={`game ${side} ${cur.bust || drill?.event === "bust" ? "lights-out" : ""} ${camera || !my ? "far" : ""}`}>
     <Show s={s} me={me} team={team} skip={GHOST} />
-    <div class="bar">{finish ? <span /> : <button onClick={() => setSheet("history")}>Throws</button>}<span>{live.offline ? "Reconnecting…" : solo ? solo.title : `Leg ${s.leg}, first to ${s.cfg.legsToWin}`}</span><span class="ends"><MicButton v={voice} /><button onClick={() => setSheet("menu")}>Menu</button></span></div>
+    <div class="bar">{finish ? <span /> : <button onClick={() => setSheet("history")}>Throws</button>}<span>{live.offline ? "Reconnecting…" : solo ? solo.title : `${rated ? "Rated, leg" : "Leg"} ${s.leg}, first to ${s.cfg.legsToWin}`}</span><span class="ends"><MicButton v={voice} /><button onClick={() => setSheet("menu")}>Menu</button></span></div>
     <div class={`scores ${s.teams[1].length ? `s${cur.t}` : "one"}`}>{([0, 1] as const).filter((t) => s.teams[t].length).map((t) => <div key={t} class={`score ${cur.t === t ? "on" : ""} ${drill && drill.aim.text.length > 3 ? "long" : ""}`}>
       <div class="who">{drill ? drill.aim.task : s.teams[t].map((q) => <span key={q} class={cur.p === q && s.teams[t].length > 1 ? "now" : ""}>{who(q, t)}</span>)}</div>
       <div class="n" key={drill ? drill.aim.text : s.left[t]} style={fit(drill ? drill.aim.text : s.left[t])}>{drill ? drill.aim.text : s.left[t]}</div>
@@ -116,7 +122,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
     {media.wrong && !media.pull && <p class="warn" role="status">{media.wrong}</p>}
     {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.out ? finish ? "You got it" : "Leg finished" : cur.darts.length < 3 && !s.turnOver ? `${cur.darts.length ? `Only ${cur.darts.length}` : "None"} scored, so the rest count as missed` : "")}</span>
       <button class="btn slim" onClick={media.pull.cancel}>Not yet</button><button class="btn slim main" disabled={!!p} onClick={media.pull.now}>{media.pull.held ? "Next" : `Next (${media.pull.left})`}</button></div>}
-    <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
+    <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (!rated && media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart sum">{drill ? drill.gain : cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
     <div class={`note ${cur.bust ? "bust" : ""}`} aria-live="polite">{
       voice.line ? <span class={`heard ${voice.asking ? "ask" : ""}`}>{voice.line}</span> : drill ? drill.over ? <b>That was the last one</b> : drill.event === "out" ? <b>You got it!</b> : drill.event === "bust" ? <><b>Bust.</b> Back to {drill.aim.text}.</> : drill.marks ? <Marks of={drill.marks} /> : <b>{drill.note}</b> : cur.bust ? <><b>Bust.</b>{!finish && ` The score goes back to ${left}.`}</> : finish && s.turnOver ? cur.out ? <b>You got it!</b> : `Not this time, ${left} left` : cur.out ? <b>{sides ? `${who(cur.p, cur.t)} finished the leg` : my ? "You finished the leg!" : `${nameOf(cur.p)} finished the leg`}</b>
@@ -127,14 +133,15 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
         <button class="btn" onClick={() => live.send({ type: "confirmLeg", accept: false })}>No, send it back</button></div>
         : <p>A dart was changed by hand, so {s.teams[1 - cur.t].map(nameOf).join(" or ")} has to agree with the finish.</p>}</div>
     : my ? <>
-      {sel !== null && <div class="row"><span class="grow small">{cur.darts[sel] ? `Pick the right score for dart ${sel + 1}` : "Tap in the dart the camera missed"}</span>{cur.darts[sel] && <button class="btn slim warn" onClick={() => { live.send({ type: "remove", i: sel }); setSel(null); }}>No such dart</button>}<button class="btn slim" onClick={() => setSel(null)}>Cancel</button></div>}
-      {camera ? <button class="link" onClick={() => setByHand(true)}>Tap in scores by hand</button> : byHand && media.scoring && sel === null && <button class="link" onClick={() => setByHand(false)}>Back to camera scoring</button>}
-      {camera ? null : !s.turnOver || sel !== null ? <Pad onDart={dart} mult={mult} setMult={setMult} aim={drill?.aim} /> : <div class="wait"><Dartboard hits={cur.darts} /><p class="small">Tap a dart above if it is wrong.</p></div>}
+      {sel !== null && <div class="row"><span class="grow small">{cur.darts[sel] ? `${rated ? "Ask for" : "Pick"} the right score for dart ${sel + 1}` : "Tap in the dart the camera missed"}</span>{cur.darts[sel] && <button class="btn slim warn" onClick={() => { live.send({ type: "remove", i: sel }); setSel(null); }}>No such dart</button>}<button class="btn slim" onClick={() => setSel(null)}>Cancel</button></div>}
+      {rated ? null : camera ? <button class="link" onClick={() => setByHand(true)}>Tap in scores by hand</button> : byHand && media.scoring && sel === null && <button class="link" onClick={() => setByHand(false)}>Back to camera scoring</button>}
+      {camera ? null : rated && sel === null && !s.turnOver ? <div class="wait"><Dartboard hits={cur.darts} /><p class="small">{media.camOn ? "Camera scoring is not working. Turn the camera off and on again in the menu." : "This game is rated, so only darts the camera sees count. Turn on the camera to throw."}</p></div>
+        : !s.turnOver || sel !== null ? <Pad onDart={dart} mult={mult} setMult={setMult} aim={drill?.aim} /> : <div class="wait"><Dartboard hits={cur.darts} /><p class="small">Tap a dart above if it is wrong.</p></div>}
       {sel === null && <button class={`btn wide ${s.turnOver ? "main" : ""}`} disabled={!!p} onClick={() => live.send({ type: "endTurn" })}>{drill?.over ? "See your result" : finish && s.turnOver ? "Darts out, next finish" : cur.out ? "Finish leg" : s.turnOver ? solo && !s.teams[1].length ? "Darts out, next turn" : "Darts out, next player" : cur.darts.length ? "End turn, rest missed" : "All three missed"}</button>}
     </> : <div class="wait"><Dartboard hits={cur.darts} /><p>{nameOf(cur.p)} is throwing</p></div>}
 
     {p && was && <Sheet label="Score correction"><h1>Score correction</h1>
-      <p>{p.by === me ? "You ask" : `${nameOf(p.by)} asks`} to change a dart by {s.turns[p.turn].p === me ? "you" : nameOf(s.turns[p.turn].p)} from <b>{label(was.s, was.m)}</b> to <b>{label(p.s, p.m)}</b>.</p>
+      <p>{p.by === me ? "You ask" : `${nameOf(p.by)} asks`} {p.drop ? <>to take out <b>{label(was.s, was.m)}</b>, because that dart was never thrown.</> : <>to change a dart by {s.turns[p.turn].p === me ? "you" : nameOf(s.turns[p.turn].p)} from <b>{label(was.s, was.m)}</b> to <b>{label(p.s, p.m)}</b>.</>}</p>
       {p.team !== team ? <div class="stack"><button class="btn main" onClick={() => live.send({ type: "respond", accept: true })}>Agree</button><button class="btn" onClick={() => live.send({ type: "respond", accept: false })}>Keep {label(was.s, was.m)}</button></div>
         : <><p class="dim">Waiting for the other side to agree.</p>{p.by === me && <button class="btn" onClick={() => live.send({ type: "respond", accept: false })}>Take it back</button>}</>}</Sheet>}
 
@@ -162,6 +169,7 @@ function Result({ g, s, me }: { g: Game; s: GameState; me: string }) {
     <p class="dim">{g.cfg.start}, legs {s.legsWon[0]} to {s.legsWon[1]}{s.resigned ? `. ${s.resigned === me ? "You" : nameOf(s.resigned)} resigned` : ""}</p></div>
     <table><thead><tr><th /><th>Player</th><th>Average</th><th>180s</th><th>Best finish</th></tr></thead><tbody>
       {s.teams.flat().map((p) => { const x = s.stats[p]; return <tr key={p} class={p === me ? "me" : ""}><td /><td>{nameOf(p)}</td><td>{x.darts ? ((x.points / x.darts) * 3).toFixed(1) : "–"}</td><td>{x.t180}</td><td>{x.hiOut || "–"}</td></tr>; })}</tbody></table>
+    <RatingChange game={g.id} s={s} />
     <Act class="btn main wide" onAct={async () => {
       const n = await gameOp({ op: "rematch", id: g.id });
       go(`/join/${n.code}`);

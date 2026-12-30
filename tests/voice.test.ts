@@ -21,6 +21,14 @@ function talk(s: GameState, said: Heard[], around: Partial<Around> = {}, mem = n
   }
   return { s, say, mem, left, darts: currentTurn(s).darts.map((d) => `${d.s}x${d.m}`).join(" ") };
 }
+test("asks the other side in a rated game, and adds nothing", () => {
+  const s = [[20, 3], [5, 1]].reduce((g, [s, m]) => apply(g, "a", { type: "dart", s, m, src: "c" }).state, newGame({ start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, rated: true }, [["a"], ["b"]]));
+  const hear = (h: Parameters<typeof command>[0]) => command(h, s, "a", none, { seen: null })!;
+  expect(hear({ kind: "fix", dart: 1, score: { s: 20, m: 1 } })).toMatchObject({ say: "Asked to change 5 to 20", undo: null, actions: [{ type: "edit", i: 1 }] });
+  expect(hear({ kind: "remove", dart: 1 })).toMatchObject({ say: "Asked to take out 5", undo: null });
+  expect(hear({ kind: "add", score: { s: 20, m: 3 } })).toMatchObject({ say: "Rated game: only darts the camera sees count", actions: [] });
+  expect(hear({ kind: "none" })).toMatchObject({ say: "In a rated game, take out one dart at a time", actions: [] });
+});
 const score = (s: number, m: number) => ({ s, m });
 
 test("every word has a spelling, and tags become a command", () => {

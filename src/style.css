@@ -145,6 +145,8 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(31 16 41 / .8); font: 880 19px/1 var(--num); font-stretch: 70%; padding: 0 12px; }
 .zoom button:not(.fit):not(:nth-child(2)) { font: 600 24px/1 -apple-system, system-ui, sans-serif; } .zoom .fit { margin-left: auto; font-size: 16px; }
 .warn { margin: 0; padding: 8px 10px; border-radius: var(--r); background: var(--amber); color: var(--bg); font-size: 14px; font-weight: 600; } .game .warn .btn { background: var(--bg); color: var(--sisal); flex: none; }
+.rating .big { font: 880 56px/1 var(--num); font-variant-numeric: tabular-nums; } .changes { display: flex; flex-wrap: wrap; gap: 8px; }
+.change { font: 880 17px/1 var(--num); font-variant-numeric: tabular-nums; padding: 6px 9px; border-radius: var(--r); background: var(--panel2); } .change.up { color: var(--green-hi); } .change.down { color: #ff8d7e; }
 
 /* Voice control */
 .bar .ends { display: flex; } .bar .mic { min-width: 44px; display: grid; place-items: center; opacity: .75; }

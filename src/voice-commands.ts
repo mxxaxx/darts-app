@@ -64,6 +64,10 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
   };
   const wait = s.proposal ? "Answer the correction on the screen first" : s.confirm ? "Waiting for the finish to be agreed" : "";
 
+  // In a rated game the rules turn a change into a question for the other side.
+  const rated = !!s.cfg.rated;
+  const drop = (i: number): Reply => rated ? act([{ type: "remove", i }], `Asked to take out ${show(cur.darts[i])}`)
+    : act([{ type: "remove", i }], `Removed ${show(cur.darts[i])}`, `Brought back ${show(cur.darts[i])}`);
   const put = (d: Score): Reply => s.turnOver ? say(cur.out || cur.bust ? "This turn is over" : "All three darts are in. Say \"correction\" to change one")
     : act([{ type: "dart", ...d, src: "m" }], `Added ${show(d)}`, `Took ${show(d)} back out`);
   const change = (i: number, d: Score): Reply => {
@@ -72,6 +76,7 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     const old = cur.darts[i];
     if (!old) return say(`There is no ${ORDER[i]} dart yet`);
     if (old.s === d.s && old.m === d.m) return say(`Dart ${i + 1} is already ${show(d)}`);
+    if (rated) return act([{ type: "edit", i, ...d }], `Asked to change ${show(old)} to ${show(d)}`);
     return act([{ type: "edit", i, ...d }], `Dart ${i + 1}: ${show(old)} is now ${show(d)}`, `Dart ${i + 1} is ${show(old)} again`);
   };
   /** Correcting a turn that has passed. Online, the other side has to agree. */
@@ -89,7 +94,7 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     return a.solo && r.actions.length ? { ...r, undo: { actions: [{ type: "propose", turn, i, s: old.s, m: old.m }], what: `That dart is ${show(old)} again`, darts: dartsOf(s) } } : r;
   };
   const lastMine = () => { for (let k = s.turns.length - 2; k >= 0; k--) if (s.turns[k].p === me) return k; return -1; };
-  const clear = (): Reply => act(Array.from({ length: n }, (_, k) => ({ type: "remove", i: n - 1 - k }) as Action), `Cleared ${darts(n)}. Say "undo" to bring ${n === 1 ? "it" : "them"} back`, `Brought back ${darts(n)}`, a.pulling ? { pull: "cancel" } : {});
+  const clear = (): Reply => rated ? n === 1 ? drop(0) : say("In a rated game, take out one dart at a time") : act(Array.from({ length: n }, (_, k) => ({ type: "remove", i: n - 1 - k }) as Action), `Cleared ${darts(n)}. Say "undo" to bring ${n === 1 ? "it" : "them"} back`, `Brought back ${darts(n)}`, a.pulling ? { pull: "cancel" } : {});
   const pass = (): Reply => act(a.pulling ? [] : [{ type: "endTurn" }], a.finish ? "Next finish" : "Next turn", "", a.pulling ? { pull: "now" } : {});
 
   switch (h.kind) {
@@ -131,11 +136,11 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
   }
   if (!my) return say("It is not your turn");
   switch (h.kind) {
-    case "add": return h.score ? put(h.score) : s.turnOver ? put({ s: 0, m: 0 }) : say("What did it score?", { ask: { kind: "add" } });
+    case "add": return h.score ? put(h.score) : s.turnOver || rated ? put({ s: 0, m: 0 }) : say("What did it score?", { ask: { kind: "add" } });
     case "remove": {
       if (!n) return say("No dart is scored yet");
       const i = h.dart === undefined || h.dart === "last" ? n - 1 : h.dart, d = cur.darts[i];
-      return d ? act([{ type: "remove", i }], `Removed ${show(d)}`, `Brought back ${show(d)}`) : say(`There is no ${ORDER[i]} dart yet`);
+      return d ? drop(i) : say(`There is no ${ORDER[i]} dart yet`);
     }
     case "none":
       if (!n) return say("No darts are scored", a.pulling ? { pull: "cancel" } : {});
@@ -145,7 +150,7 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     case "undo":
       if (mem.undo) return mem.undo.darts === dartsOf(s) ? act(mem.undo.actions, mem.undo.what) : say("The darts have changed since then", { undo: null });
       if (!n) return say("Nothing to undo");
-      return act([{ type: "remove", i: n - 1 }], `Removed ${show(cur.darts[n - 1])}`, `Brought back ${show(cur.darts[n - 1])}`);
+      return drop(n - 1);
     case "leg":
       if (a.finish && s.turnOver) return pass();
       return cur.out ? act([{ type: "endTurn" }], "Leg finished") : say("This leg is not finished yet");

@@ -36,7 +36,7 @@ function config(c: Row): Config {
   if (![101, 301, 501].includes(c?.start)) no("Pick 101, 301 or 501");
   const legs = Number(c.legsToWin);
   if (!Number.isInteger(legs) || legs < 1 || legs > 7) no("Pick 1 to 7 legs");
-  return { start: c.start, doubleOut: c.doubleOut !== false, legsToWin: legs, teamSize: c.teamSize === 2 ? 2 : 1 };
+  return { start: c.start, doubleOut: c.doubleOut !== false, legsToWin: legs, teamSize: c.teamSize === 2 ? 2 : 1, ...(c.rated === true ? { rated: true } : {}) };
 }
 async function create(me: string, cfg: Config, video: boolean, invited: string[]): Promise<Row> {
   for (let i = 0; i < 5; i++) {

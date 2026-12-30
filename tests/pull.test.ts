@@ -20,6 +20,9 @@ it("compares the score with the darts in the board", () => {
   for (const seen of [1, 2]) expect(mismatch(two, { seen, sure: 0.9 })).toBe("");
   expect(mismatch(two, { seen: 3, sure: 0.9 })).toContain("add one");
   expect(mismatch(two, { seen: 0, sure: 0.9 })).toContain("remove");
+  const rated = { ...two, cfg: { ...two.cfg, rated: true } };
+  expect(mismatch(rated, { seen: 3, sure: 0.9 })).toContain("counts as a miss");
+  expect(mismatch(rated, { seen: 0, sure: 0.9 })).toContain("ask");
   expect(mismatch(two, { seen: 3, sure: 0.4 })).toBe("");
   expect(mismatch(game(101, d(20, 3), d(20, 2)), { seen: 3, sure: 1 })).toBe("");
 });
