@@ -16,7 +16,7 @@ const play = (turns, extra = {}, teams = [[me], [bo]]) => {
   return s;
 };
 const T = [20, 3], big = [T, T, T, "end"], ton = [T, [20, 1], [20, 1], "end"];
-const row = (s, x = {}) => ({ id: "g1", code: "K7PQX", host: me, cfg: s?.cfg ?? cfg, video: false, status: "active", teams: s?.teams ?? [[me], [bo]], players: [me, bo], invited: [], state: s, version: 3, rematch: null, updated_at: new Date().toISOString(), ...x });
+const row = (s, x = {}) => ({ id: "g1", code: "K7PQX", host: me, cfg: s?.cfg ?? cfg, status: "active", teams: s?.teams ?? [[me], [bo]], players: [me, bo], invited: [], state: s, version: 3, rematch: null, updated_at: new Date().toISOString(), ...x });
 const rank = [bo, me, "3", "4"].map((id, i) => ({ id, username: names[id] ?? ["", "", "oche_ann", "tom"][i], games: 20 - i * 3, wins: 14 - i * 3, avg3: 61.4 - i * 7, t180: 4 - i, t140: 9, t100: 31, hi_out: 121, best_leg: 18, rating: 1214 - i * 27 }));
 const scenes = {
   signin: { hash: "", out: true }, home: { hash: "", games: [row(play([big])), row(null, { id: "g2", host: bo, players: [bo], status: "lobby" })] }, new: { hash: "#/new" }, friends: { hash: "#/friends" }, rankings: { hash: "#/rankings" }, me: { hash: "#/me" },

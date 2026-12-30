@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { checkout, currentTurn, label, value, type Dart, type GameState } from "../supabase/functions/game/engine.ts";
 import { gameOp, nameOf, type Game } from "./api";
-import { diff } from "./events";
 import { GHOST } from "./practice";
 import { FriendPicker, useFriends } from "./pages";
 import { RatingChange, useRatings } from "./rating";
@@ -9,22 +8,11 @@ import { Act, go, Sheet, toast } from "./ui";
 import { useGame, type Play } from "./useGame";
 import { Dartboard } from "./dartboard";
 import { fit, Show } from "./show";
-import { announce, MediaView, unlockVoice, useMedia } from "./media";
+import { MediaView, useMedia } from "./media";
 import { MicButton, useVoice } from "./voice";
-
-/** Voice: say what changed since the last state. It sits above the board so that the winning leg is called too. */
-export function useCaller(s: GameState | null, me: string) {
-  const prev = useRef<GameState | null>(null);
-  useEffect(() => {
-    // The replay of your best leg throws fast, so only its totals are called.
-    diff(prev.current, s, me).filter((e) => e.type !== "dart" || currentTurn(s!).p !== GHOST).forEach(announce);
-    prev.current = s;
-  });
-}
 
 export function GameScreen({ id, me }: { id: string; me: string }) {
   const g = useGame(id, me, toast), s = g.view();
-  useCaller(s, me);
   if (g.error) return <div class="page"><h1>{g.error}</h1><button class="btn" onClick={() => go("/")}>Back to Play</button></div>;
   if (!g.row) return <div class="page"><p class="dim">Loading…</p></div>;
   if (g.row.status === "abandoned") return <div class="page"><h1>This game was ended</h1><p class="dim">It does not count for anyone.</p><button class="btn" onClick={() => go("/")}>Back to Play</button></div>;
@@ -40,7 +28,7 @@ function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }
   const free = friends.filter((f) => !g.players.includes(f) && !g.invited.includes(f));
   if (!g.players.includes(me)) return <div class="page"><h1>{nameOf(g.host)} invited you</h1><button class="btn main" onClick={() => go(`/join/${g.code}`)}>Join game</button></div>;
   return <div class="page">
-    <div><h1>{g.cfg.start}, first to {g.cfg.legsToWin}</h1><p class="dim">{g.cfg.doubleOut ? "Finish on a double" : "Finish on anything"}{g.video ? ", with live video" : ""}</p></div>
+    <div><h1>{g.cfg.start}, first to {g.cfg.legsToWin}</h1><p class="dim">{g.cfg.doubleOut ? "Finish on a double" : "Finish on anything"}</p></div>
     {!full && <div class="stack"><h2>Game code</h2><div class="code">{g.code}</div>
       <Act class="btn wide" onAct={async () => {
         const d = { title: "Darts", text: `Play me at ${g.cfg.start}. Code ${g.code}`, url: link };
@@ -52,7 +40,7 @@ function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }
       {!g.teams[t].includes(me) && g.teams[t].length < g.cfg.teamSize && <Act class="btn slim" onAct={async () => take(await gameOp({ op: "join", code: g.code, team: t }))}>Move here</Act>}</div>)}</div>
     {!full && free.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={free} picked={picked} set={pick} />
       <Act class="btn" disabled={!picked.length} onAct={async () => { take(await gameOp({ op: "invite", id: g.id, invite: picked })); pick([]); }}>Invite</Act></div>}
-    {host ? <Act class="btn main wide" disabled={!full} onAct={async () => { unlockVoice(); take(await gameOp({ op: "start", id: g.id })); }}>{full ? "Start game" : "Waiting for players"}</Act>
+    {host ? <Act class="btn main wide" disabled={!full} onAct={async () => take(await gameOp({ op: "start", id: g.id }))}>{full ? "Start game" : "Waiting for players"}</Act>
       : <p class="dim">{nameOf(g.host)} starts the game.</p>}
     <Act class="link" onAct={async () => { await gameOp({ op: "leave", id: g.id }); go("/"); }}>{host ? "Cancel this game" : "Leave"}</Act>
   </div>;
@@ -82,7 +70,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   const [fix, setFix] = useState<{ turn: number; i: number } | null>(null);
   const [quit, setQuit] = useState(false), [byHand, setByHand] = useState(false);
   const [asking, setAsking] = useState(false);
-  const media = useMedia(row, s, me, live, sel !== null || asking);
+  const media = useMedia(s, me, live, sel !== null || asking);
   const voice = useVoice(live, s, me, media, setAsking, solo);
 
   useEffect(() => { setSel(null); setMult(1); }, [s.leg, s.turns.length]);
@@ -108,7 +96,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
   // The whole screen takes the colour of the side that throws: red for yours, green for theirs.
   const side = cur.t === team ? "mine" : "theirs";
   useEffect(() => { document.documentElement.dataset.turn = side; return () => { delete document.documentElement.dataset.turn; }; }, [side]);
-  return <div class={`game ${side} ${cur.bust ? "lights-out" : ""} ${camera || !my ? "far" : ""}`} onClickCapture={unlockVoice}>
+  return <div class={`game ${side} ${cur.bust ? "lights-out" : ""} ${camera || !my ? "far" : ""}`}>
     <Show s={s} me={me} team={team} skip={GHOST} />
     <div class="bar">{finish ? <span /> : <button onClick={() => setSheet("history")}>Throws</button>}<span>{live.offline ? "Reconnecting…" : solo ? solo.title : `Leg ${s.leg}, first to ${s.cfg.legsToWin}`}</span><span class="ends"><MicButton v={voice} /><button onClick={() => setSheet("menu")}>Menu</button></span></div>
     <div class={`scores ${s.teams[1].length ? `s${cur.t}` : "one"}`}>{([0, 1] as const).filter((t) => s.teams[t].length).map((t) => <div key={t} class={`score ${cur.t === t ? "on" : ""}`}>
@@ -117,7 +105,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       <div class="legs">{!finish && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
     <MediaView m={media} my={my} big={camera} wanted />
     {media.wrong && !media.pull && <p class="warn" role="status">{media.wrong}</p>}
-    {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.out ? finish ? "You got it" : "Leg finished" : cur.darts.length < 3 && !cur.bust ? `Only ${cur.darts.length} scored, so the rest count as missed` : "")}</span>
+    {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.out ? finish ? "You got it" : "Leg finished" : cur.darts.length < 3 && !cur.bust ? `${cur.darts.length ? `Only ${cur.darts.length}` : "None"} scored, so the rest count as missed` : "")}</span>
       <button class="btn slim" onClick={media.pull.cancel}>Not yet</button><button class="btn slim main" disabled={!!p} onClick={media.pull.now}>{media.pull.held ? "Next" : `Next (${media.pull.left})`}</button></div>}
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart sum">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
@@ -134,7 +122,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       {camera ? <button class="link" onClick={() => setByHand(true)}>Tap in scores by hand</button> : byHand && media.scoring && sel === null && <button class="link" onClick={() => setByHand(false)}>Back to camera scoring</button>}
       {camera ? null : !s.turnOver || sel !== null ? <Pad onDart={dart} mult={mult} setMult={setMult} /> : <div class="wait"><Dartboard hits={cur.darts} /><p class="small">Tap a dart above if it is wrong.</p></div>}
       {sel === null && <button class={`btn wide ${s.turnOver ? "main" : ""}`} disabled={!!p} onClick={() => live.send({ type: "endTurn" })}>{finish && s.turnOver ? "Darts out, next finish" : cur.out ? "Finish leg" : s.turnOver ? solo && !s.teams[1].length ? "Darts out, next turn" : "Darts out, next player" : cur.darts.length ? "End turn, rest missed" : "All three missed"}</button>}
-    </> : media.watching ? null : <div class="wait"><Dartboard hits={cur.darts} /><p>{nameOf(cur.p)} is throwing{media.videoNote && <><br />{media.videoNote}</>}</p></div>}
+    </> : <div class="wait"><Dartboard hits={cur.darts} /><p>{nameOf(cur.p)} is throwing</p></div>}
 
     {p && was && <Sheet label="Score correction"><h1>Score correction</h1>
       <p>{p.by === me ? "You ask" : `${nameOf(p.by)} asks`} to change a dart by {s.turns[p.turn].p === me ? "you" : nameOf(s.turns[p.turn].p)} from <b>{label(was.s, was.m)}</b> to <b>{label(p.s, p.m)}</b>.</p>
