@@ -8,6 +8,43 @@ const run = (g: GameState, u: string, ...as: Action[]) => as.reduce((x, a) => ap
 const T20 = D(20, 3), miss = D(0, 0);
 const g1 = (o: Partial<Config> = {}) => newGame(cfg(o), [["a"], ["b"]]);
 
+describe("rated games", () => {
+  const g = (o: Partial<Config> = {}, ds = [T20, D(5)]) => run(g1({ rated: true, ...o }), "a", ...ds);
+  it("refuses a dart that the camera did not see", () => {
+    expect(() => apply(g(), "a", { type: "dart", s: 20, m: 3, src: "m" })).toThrow("camera");
+    expect(() => apply(g(), "a", { type: "dart", s: 20, m: 3 } as Action)).toThrow("camera");
+    expect(run(g(), "a", end).turns[0].darts.map((d) => d.s)).toEqual([20, 5, 0]);
+  });
+  it("changes or takes out a dart only when the other side agrees", () => {
+    for (const a of [{ type: "edit", i: 1, s: 20, m: 3 }, { type: "remove", i: 1 }] as Action[]) {
+      const asked = run(g(), "a", a);
+      expect(asked.left[0]).toBe(436);
+      expect(asked.turns[0].darts).toHaveLength(2);
+      expect(() => apply(asked, "a", { type: "respond", accept: true })).toThrow("other team");
+      expect(() => apply(asked, "a", a)).toThrow("Answer the correction");
+      expect(() => apply(asked, "a", end)).toThrow();
+      const no = run(asked, "b", { type: "respond", accept: false });
+      expect([no.left[0], no.proposal]).toEqual([436, null]);
+      expect(run(asked, "a", { type: "respond", accept: false }).left[0]).toBe(436); // the thrower takes it back
+      const yes = run(asked, "b", { type: "respond", accept: true });
+      expect(yes.left[0]).toBe(a.type === "edit" ? 381 : 441);
+      expect(yes.turns[0].removed).toEqual(a.type === "edit" ? undefined : [[5, 1]]);
+    }
+  });
+  it("keeps darts that land while the question is open, and lets a full turn throw again after a phantom", () => {
+    let s = run(g(), "a", { type: "remove", i: 0 }, D(1));
+    s = run(s, "b", { type: "respond", accept: true });
+    expect(currentTurn(s).darts.map((d) => d.s)).toEqual([5, 1]);
+    expect(s.turnOver).toBe(false);
+    expect(run(s, "a", D(19)).turnOver).toBe(true);
+  });
+  it("a finish with an agreed change ends the leg without asking twice", () => {
+    let s = g({ start: 101 }, [D(17, 3), D(25)]);
+    s = run(run(s, "a", { type: "edit", i: 1, s: 25, m: 2 }), "b", { type: "respond", accept: true });
+    expect(currentTurn(s).out).toBe(true);
+    expect(run(s, "a", end).winner).toBe(0);
+  });
+});
 describe("scoring", () => {
   it("counts down and alternates", () => {
     let g = run(g1(), "a", T20, T20, T20);

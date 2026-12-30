@@ -27,6 +27,8 @@ export interface Config {
   teamSize: 1 | 2;
   /** Practice on one phone: nobody else has to agree to a correction. The server never sets this. */
   solo?: boolean;
+  /** Moves the Elo rating. Only darts the camera saw count, and the other side has to agree to every change. */
+  rated?: boolean;
 }
 export interface PlayerStats {
   darts: number;
@@ -46,6 +48,8 @@ export interface Proposal {
   i: number;
   s: Seg;
   m: number;
+  /** Take the dart out: the camera saw one that was not there. */
+  drop?: boolean;
 }
 export interface GameState {
   cfg: Config;
@@ -208,12 +212,20 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
     const turns = finishLeg(g);
     return { state: g, leg: { no, winner: turns[turns.length - 1].t, turns } };
   };
-  const correct = (p: { turn: number; i: number; s: Seg; m: number }): Result => {
-    change(g.turns[p.turn].darts[p.i], p.s, p.m);
+  const correct = (p: { turn: number; i: number; s: Seg; m: number; drop?: boolean }): Result => {
+    const t = g.turns[p.turn], d = t?.darts[p.i] ?? fail("No such dart");
+    if (p.drop) take(t, p.i); else change(d, p.s, p.m);
     const open = g.turns.length - 1;
     replay(g);
     // The correction finished the leg on an earlier turn, and everyone who has a say agreed to it.
     return g.turns.length - 1 < open ? close() : { state: g };
+  };
+  const same = (d: Dart | undefined, to: { s: Seg; m: number }) => { if (!d) fail("No such dart"); if (d!.s === to.s && d!.m === to.m) fail("That is already the score"); };
+  /** Nothing changes until the other side agrees. */
+  const ask = (p: { turn: number; i: number; s: Seg; m: number; drop?: boolean }): Result => {
+    if (!p.drop) same(g.turns[p.turn].darts[p.i], p);
+    g.proposal = { by: user, team: team as 0 | 1, ...p };
+    return { state: g };
   };
 
   switch (a.type) {
@@ -221,6 +233,7 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
       // A dart can land while the other side asks for a correction, so that must not lose it.
       mine(); okDart(a.s, a.m);
       if (g.turnOver) fail("This turn is over");
+      if (g.cfg.rated && a.src !== "c") fail("Rated game: only darts the camera sees count");
       const d: Dart = { s: a.s, m: a.m, src: a.src === "c" ? "c" : "m" };
       if (typeof a.conf === "number") d.conf = Math.round(a.conf * 100) / 100;
       cur.darts.push(d);
@@ -231,6 +244,7 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
       mine(); free(); okDart(a.s, a.m);
       if (g.confirm) fail("Waiting for your opponent");
       const d = cur.darts[a.i] ?? fail("No such dart");
+      if (g.cfg.rated) return ask({ turn: g.turns.length - 1, i: a.i, s: a.s, m: a.m });
       change(d, a.s, a.m);
       replay(g);
       return { state: g };
@@ -238,9 +252,9 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
     case "remove": {
       mine(); free();
       if (g.confirm) fail("Waiting for your opponent");
-      const d = cur.darts[a.i] ?? fail("No such dart");
-      cur.darts.splice(a.i, 1);
-      (cur.removed ??= []).push([d.s, d.m]);
+      if (!cur.darts[a.i]) fail("No such dart");
+      if (g.cfg.rated) return ask({ turn: g.turns.length - 1, i: a.i, s: 0, m: 0, drop: true });
+      take(cur, a.i);
       replay(g);
       return { state: g };
     }
@@ -252,7 +266,8 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
         replay(g);
       }
       if (cur.out) {
-        if (!g.cfg.solo && (cur.darts.some((d) => d.was) || cur.removed?.length)) {
+        // In a rated game the other side has agreed to each change already.
+        if (!g.cfg.solo && !g.cfg.rated && (cur.darts.some((d) => d.was) || cur.removed?.length)) {
           g.confirm = true;
           return { state: g };
         }
@@ -273,11 +288,8 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
       if (g.confirm) fail("Confirm the finish first");
       const t = g.turns[a.turn];
       if (!t || a.turn >= g.turns.length - 1) fail("That turn cannot be changed this way");
-      const d = t.darts[a.i] ?? fail("No such dart");
-      if (d.s === a.s && d.m === a.m) fail("That is already the score");
-      if (g.cfg.solo) return correct(a);
-      g.proposal = { by: user, team: team as 0 | 1, turn: a.turn, i: a.i, s: a.s, m: a.m };
-      return { state: g };
+      if (g.cfg.solo) { same(t.darts[a.i], a); return correct(a); }
+      return ask({ turn: a.turn, i: a.i, s: a.s, m: a.m });
     }
     case "respond": {
       const p = g.proposal ?? fail("No correction to answer");
@@ -298,6 +310,10 @@ export function apply(prev: GameState, user: string, a: Action, id?: string): Re
   }
 }
 
+function take(t: Turn, i: number) {
+  const [d] = t.darts.splice(i, 1);
+  (t.removed ??= []).push([d.s, d.m]);
+}
 function change(d: Dart, s: Seg, m: number) {
   d.was ??= [d.s, d.m];
   d.s = s;

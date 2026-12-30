@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, type Game } from "./api";
+import { RATED } from "./game";
 import { Dartboard, T20 } from "./dartboard";
 import { Rating } from "./rating";
 import { Act, Choice, go, toast, Toggle } from "./ui";
@@ -21,7 +22,7 @@ export function useFriends(me: string) {
 export function FriendPicker({ ids, picked, set }: { ids: string[]; picked: string[]; set: (v: string[]) => void }) {
   return <div class="list">{ids.map((id) => <Toggle key={id} on={picked.includes(id)} set={(v) => set(v ? [...picked, id] : picked.filter((x) => x !== id))}>{nameOf(id)}</Toggle>)}</div>;
 }
-const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2 v 2" : "1 v 1"}, first to ${c.legsToWin}`;
+const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2 v 2" : "1 v 1"}, first to ${c.legsToWin}${c.rated ? ", rated" : ""}`;
 
 export function Home({ me }: { me: string }) {
   const [games, set] = useState<Game[] | null>(null), [code, setCode] = useState("");
@@ -66,6 +67,8 @@ export function NewGame({ me }: { me: string }) {
   return <div class="page">
     <div class="row"><h1 class="grow">New game</h1><button class="btn slim" onClick={() => go("/")}>Cancel</button></div>
     <Choice big label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
+    <div class="stack"><Choice label="Rating" value={c.rated ? "r" : "c"} options={[["c", "Casual"], ["r", "Rated"]]} onPick={(v) => set({ ...c, rated: v === "r" })} />
+      <p class="dim small">{c.rated ? RATED : "Score by hand or with the camera. Ratings stay the same."}</p></div>
     <Choice label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
     <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle></div>
@@ -99,7 +102,7 @@ export function Friends({ me }: { me: string }) {
   </div>;
 }
 
-interface Rank { id: string; username: string; games: number; wins: number; avg3: number; t180: number; t140: number; t100: number; hi_out: number; best_leg: number | null; rating: number; best_rating: number }
+interface Rank { id: string; username: string; games: number; wins: number; avg3: number; t180: number; t140: number; t100: number; hi_out: number; best_leg: number | null; rating: number | null; best_rating: number }
 export function Rankings({ me }: { me: string }) {
   const [start, setStart] = useState(0), [who, setWho] = useState<"f" | "a">("f"), [rows, set] = useState<Rank[] | null>(null);
   useEffect(() => {
@@ -111,9 +114,9 @@ export function Rankings({ me }: { me: string }) {
     <div class="stack"><div class="seg">{([["f", "Friends"], ["a", "Everyone"]] as const).map(([v, t]) => <button key={v} aria-pressed={who === v} onClick={() => setWho(v)}>{t}</button>)}</div>
       <div class="seg">{[0, 501, 301, 101].map((v) => <button key={v} aria-pressed={start === v} onClick={() => setStart(v)}>{v || "All"}</button>)}</div></div>
     {rows && (rows.length ? <table><thead><tr><th>#</th><th>Player</th><th>Rating</th><th>Won</th><th>Average</th></tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={r.id} class={r.id === me ? "me" : ""}><td>{i + 1}</td><td>{r.username}</td><td><b>{r.rating}</b></td><td>{r.wins} of {r.games}</td><td>{Number(r.avg3).toFixed(1)}</td></tr>)}</tbody></table>
+      <tbody>{rows.map((r, i) => <tr key={r.id} class={r.id === me ? "me" : ""}><td>{i + 1}</td><td>{r.username}</td><td><b>{r.rating ?? "–"}</b></td><td>{r.wins} of {r.games}</td><td>{Number(r.avg3).toFixed(1)}</td></tr>)}</tbody></table>
       : <p class="dim">No finished games here yet.</p>)}
-    <p class="dim small">Everyone starts at 1000. Winning an online game raises your rating, and beating a higher rated player raises it more. There is one rating for all game types. Practice does not count.</p>
+    <p class="dim small">Everyone starts at 1000. Winning a rated game raises your rating, and beating a higher rated player raises it more. There is one rating for all game types. Practice and casual games do not count.</p>
   </div>;
 }
 

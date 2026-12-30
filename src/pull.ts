@@ -14,8 +14,8 @@ export function mismatch(s: GameState, c: Seen | null): string {
   if (!c || c.sure < SURE) return "";
   const darts = currentTurn(s).darts, hits = darts.filter((d) => d.m > 0).length, n = (k: number) => `${k} dart${k === 1 ? "" : "s"}`;
   // After a bust or a finish, further darts do not count.
-  if (c.seen > darts.length && !s.turnOver) return `The camera sees ${n(c.seen)}, but ${darts.length} ${darts.length === 1 ? "is" : "are"} scored. Tap + to add one`;
-  if (c.seen < hits) return `The camera sees ${n(c.seen)}, but ${hits} ${hits === 1 ? "is" : "are"} scored. Tap a wrong one to remove it`;
+  if (c.seen > darts.length && !s.turnOver) return `The camera sees ${n(c.seen)}, but ${darts.length} ${darts.length === 1 ? "is" : "are"} scored. ${s.cfg.rated ? "What the camera missed counts as a miss" : "Tap + to add one"}`;
+  if (c.seen < hits) return `The camera sees ${n(c.seen)}, but ${hits} ${hits === 1 ? "is" : "are"} scored. Tap a wrong one to ${s.cfg.rated ? "ask to take it out" : "remove it"}`;
   return "";
 }
 
@@ -36,7 +36,7 @@ export function usePull(s: GameState, me: string, live: Play, held: boolean) {
   const ref = useRef(s); ref.current = s;
   const on = at === key && cur.p === me && (!cur.out || !!s.cfg.solo) && !s.confirm;
   // What the camera counted just before the darts came out, against the score as it is now.
-  const wrong = on ? mismatch(s, last) : "", wait = wrong ? WAIT_WRONG_S : WAIT_S;
+  const wrong = on ? mismatch(s, last) : "", wait = wrong && !(s.cfg.rated && last!.seen > cur.darts.length) ? WAIT_WRONG_S : WAIT_S; // nothing to add by hand in a rated game
   const stop = held || !!s.proposal;
   // Any change to the darts starts the countdown again, so there is always time to see the result.
   const sig = cur.darts.map((d) => `${d.s}x${d.m}`).join();
