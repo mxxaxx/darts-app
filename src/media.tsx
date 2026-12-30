@@ -39,7 +39,7 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
   const mine = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [camError, setErr] = useState("");
-  const [score, setScore] = useState(pref("camscore"));
+  const rated = !!s.cfg.rated, [want, setScore] = useState(pref("camscore")), score = want || rated; // rated games only count what the camera sees
   const [board, setBoard] = useState("loading"), [light, setLight] = useState(""), [frame, setFrame] = useState("");
   const scorer = useRef<DartScorer | null>(null);
   const cur = currentTurn(s), turnKey = `${s.leg}.${s.turns.length}`;
@@ -109,6 +109,7 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
     return () => { z.close(); setZoomer(null); setZooming(false); setPlace(null); moving.current = unsettled.current = false; };
   }, [stream]);
 
+  const instead = rated ? "Turn the camera off and on again" : "Tap the scores in instead";
   // Camera scoring
   useEffect(() => {
     const el = mine.current;
@@ -158,8 +159,8 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
         setSeen(null);
       };
       sc.on("dartsRemoved", out);
-      sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
-    }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
+      sc.start().catch(() => { if (!off) { toast(`Camera scoring could not start. ${instead}`); setBoard("failed"); } });
+    }).catch(() => { if (!off) { toast(`Camera scoring could not load. ${instead}`); setBoard("failed"); } });
     return () => { off = true; scorer.current?.stop(); scorer.current = null; unsettled.current = false; setPlace(null); setBoard("loading"); setLight(""); setFrame(""); };
   }, [stream, score]);
   useEffect(() => {
@@ -191,7 +192,7 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
     scoring,
     settings: <div>
-      <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>
+      {!rated && <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>}
       {stream && <button class="btn slim" onClick={() => setStream(null)}>Turn off the camera</button>}</div>,
   };
 }

@@ -144,6 +144,8 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .zoom button { min-width: 46px; min-height: 44px; border-radius: 22px; background: rgb(31 16 41 / .8); font: 880 19px/1 var(--num); font-stretch: 70%; padding: 0 12px; }
 .zoom button:not(.fit):not(:nth-child(2)) { font: 600 24px/1 -apple-system, system-ui, sans-serif; } .zoom .fit { margin-left: auto; font-size: 16px; }
 .warn { margin: 0; padding: 8px 10px; border-radius: var(--r); background: var(--amber); color: var(--bg); font-size: 14px; font-weight: 600; } .game .warn .btn { background: var(--bg); color: var(--sisal); flex: none; }
+.rating .big { font: 880 56px/1 var(--num); font-variant-numeric: tabular-nums; } .changes { display: flex; flex-wrap: wrap; gap: 8px; }
+.change { font: 880 17px/1 var(--num); font-variant-numeric: tabular-nums; padding: 6px 9px; border-radius: var(--r); background: var(--panel2); } .change.up { color: var(--green-hi); } .change.down { color: #ff8d7e; }
 
 /* Voice control */
 .bar .ends { display: flex; } .bar .mic { min-width: 44px; display: grid; place-items: center; opacity: .75; }
@@ -177,6 +179,8 @@ div.slab { position: relative; padding: 0 !important; } .slab .fill { display: b
 .lobby { padding-top: 0; } .oche { margin: 0 -18px; }
 .oche > div { background: var(--red); --dim: #ffe3cf; --panel2: rgb(31 8 28 / .42); padding: 20px 18px; display: flex; flex-direction: column; gap: 10px; } .oche > div:first-child { padding-top: calc(env(safe-area-inset-top) + 24px); }
 .oche > .theirs { background: var(--green); --dim: #cdeedd; } .oche .row { gap: 14px; } .oche .row > b { font: 880 44px/1 var(--num); font-stretch: 58%; overflow-wrap: anywhere; min-width: 0; } .oche .row + .row > b, .oche .row:has(+ .row) > b { font-size: 32px; } .oche .link { padding: 8px 0; align-self: flex-start; }
+.oche .row > b:has(+ .elo) { font-size: 34px; } .result .list > * { padding: 8px 0; }
+.oche .elo { margin-left: auto; font: 700 24px/1 var(--num); font-stretch: 70%; }
 .start .half b { font-size: 54px; } .start .half em { font-style: normal; } .start .half .legs-now { font-size: 110px; }
 .game .score:not(.on) { padding: 10px 8px; } .score:not(.on) .who { font: 700 17px/1.1 var(--num); font-stretch: 50%; }
 .game .link.quiet { align-self: center; padding: 0 12px; min-height: 44px; font-size: 14px; }

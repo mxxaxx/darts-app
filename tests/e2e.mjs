@@ -45,7 +45,7 @@ try {
   await a.getByText("You require").waitFor(); await a.hit(20, 3); await a.hit(14); await a.hit(7);
   await a.locator(".darts button").nth(2).click(); await a.hit(7, 2); await a.shot("out"); await a.tap_("Finish leg");
   await b.getByText("changed by hand").waitFor(); await b.shot("confirm"); await b.tap_("Yes, leg over");
-  await a.getByText("You won").waitFor(); await b.getByText(`${A} won`).waitFor(); await a.shot("won");
+  await a.getByText("You won").waitFor(); await b.getByText(`${A} won`).waitFor(); if (await a.locator(".change").count()) throw new Error("a casual game changed ratings"); await a.shot("won");
   await a.tap_("Rematch"); await b.tap_("Join the rematch"); await a.tap_("Start game");
   await a.getByRole("button", { name: "Treble" }).waitFor();
   // a dropped connection must not lose or double a dart
