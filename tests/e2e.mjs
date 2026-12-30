@@ -30,7 +30,7 @@ try {
   await b.shot("friends"); await b.getByRole("link", { name: "Play" }).click();
   await a.goto(base + "#/new"); await a.tap_("101"); await a.getByRole("switch", { name: B }).click(); await a.shot("new"); await a.tap_("Create game");
   await a.locator(".code").waitFor(); await a.shot("lobby");
-  await b.locator(".card").getByRole("button", { name: "Join" }).click(); await a.tap_("Start game");
+  await b.locator(".call").getByRole("button", { name: "Join" }).click(); await a.tap_("Start game");
   await a.getByRole("button", { name: "Treble" }).waitFor(); await b.getByText(`${A} is throwing`).waitFor();
   await a.hit(20, 3); await b.locator(".dart", { hasText: "T20" }).waitFor(); await b.shot("wait");
   // fix a dart in the current turn: the opponent sees it
@@ -52,6 +52,10 @@ try {
   await a.context().setOffline(true); await a.hit(20); await a.hit(19); await a.getByText("Reconnecting").waitFor(); await a.context().setOffline(false);
   await b.locator(".score .n", { hasText: "62" }).waitFor(); await a.reload(); await a.locator(".score .n", { hasText: "62" }).waitFor();
   await a.goto(base + "#/rankings"); await a.locator("tr.me").waitFor(); await a.shot("rank"); await a.goto(base + "#/me"); await a.getByText("games won").waitFor(); await a.shot("me");
+  // the start screen: last game, streak, and one tap to challenge a friend to the usual game
+  await a.goto(base + "#/"); await a.getByText(`You beat ${B}`).waitFor(); await a.getByText("day in your streak").waitFor(); await a.shot("start");
+  await a.locator(".mates button", { hasText: B }).click(); await a.locator(".code").waitFor(); await b.goto(base + "#/"); await b.getByText(`${A} beat you`).waitFor();
+  await b.locator(".call").getByRole("button", { name: "Join" }).click(); await a.tap_("Start game"); await a.getByRole("button", { name: "Treble" }).waitFor();
   const real = errors.filter((e) => !/ERR_INTERNET_DISCONNECTED|Failed to fetch|WebSocket/.test(e));
   assert.deepEqual(real, []); console.log("e2e ok");
 } catch (e) { await a.shot("fail-a"); await b.shot("fail-b"); console.log(errors); throw e; } finally { await browser.close(); }
