@@ -152,3 +152,9 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 .says { margin: 0; display: grid; gap: 2px; font-size: 14px; } .says dt { font: 880 18px/1.2 var(--num); font-stretch: 70%; } .says dd { margin: 0 0 6px; color: var(--dim); }
 /* The list of removed darts must not push the keypad into the button below. */
 .dart.sum:has(small) { font-size: 20px; gap: 2px; } .dart.sum small { font-size: 10px; line-height: 1.05; }
+
+/* Shared pieces: a player's own board, a number with its name, a tappable block */
+.avatar { width: var(--s); height: var(--s); flex: none; border-radius: 50%; display: grid; place-items: center; background: repeating-conic-gradient(from var(--turn), var(--tone) 0 calc(var(--step) / 2), var(--line) 0 var(--step)); }
+.avatar b { width: 66%; height: 66%; border-radius: 50%; background: var(--bg); color: var(--sisal); display: grid; place-items: center; font: 880 calc(var(--s) * .4)/1 var(--num); font-stretch: 80%; }
+.stat b { display: block; font: 880 40px/1 var(--num); font-stretch: 64%; } .stat span { display: block; margin-top: 3px; font-size: 13px; line-height: 1.25; color: var(--dim); }
+.tile { display: block; width: 100%; padding: 14px; border-radius: 14px; background: var(--panel); color: inherit; text-align: left; text-decoration: none; transition: transform .08s; } .tile:active { transform: scale(.98); }
