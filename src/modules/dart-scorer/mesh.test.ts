@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { apply, inv, mul, type Mat3 } from './geometry.ts';
-import { BoardMesh, flightShift, voteFor } from './boardMesh.ts';
+import { BoardMesh, flightShift, righted, voteFor } from './boardMesh.ts';
 import { change, study, voteAt } from './irregular.ts';
 import { flatten } from './tipNet.ts';
 
@@ -33,3 +33,16 @@ test('a new dart breaks the pattern, a moved phone does not', () => {
 });
 test('two views tell how far flights slide', () => { const a = shoot(0.2, 0, 0), b = shoot(0.2, 0.3, 9), c = shoot(0.35, 0, 0); expect(flightShift(a.H, b.H, a.im)).toBeLessThan(6); expect(flightShift(a.H, c.H, a.im)).toBeGreaterThan(10); });
 test('a tip near a wire is less sure', () => { expect(voteFor(0, -103, 0.8)).toMatchObject({ segment: 20, multiplier: 3 }); expect(voteFor(0, -103, 0.8).p).toBeGreaterThan(voteFor(0, -106.6, 0.8).p); });
+
+test('the 20 stays at the top in a steep view from below and to the side', () => {
+  // A phone 1 m away, 55 degrees off to the side and below, level, 640 px picture
+  const t = (55 * Math.PI) / 180, C = [1000 * Math.sin(t) * 0.71, 1000 * Math.sin(t) * 0.71, 1000 * Math.cos(t)], n = Math.hypot(...C), z = C.map((v) => -v / n);
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: number[]) => a.map((v) => v / Math.hypot(...a));
+  const x = unit(cross(z, [0, 1, 0])), y = cross(x, z).map((v) => (cross(x, z)[1] > 0 ? v : -v)), F = 540, dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const row = (a: number[], b: number[], s: number, c: number) => [0, 1].map((k) => s * a[k] + c * b[k]).concat(-s * dot(a, C) - c * dot(b, C));
+  const H = Float64Array.from([...row(x, z, F, 320), ...row(y, z, F, 320), ...row(z, z, 1, 0)]), top = apply(H, 0, -170), im = { width: 640, height: 640 };
+  for (let k = 0; k < 10; k++) {
+    const a = (k * Math.PI) / 5, c = Math.cos(a), s = Math.sin(a), p = apply(righted(mul(H, Float64Array.of(c, -s, 0, s, c, 0, 0, 0, 1)), im), 0, -170);
+    expect(Math.hypot(p.x - top.x, p.y - top.y)).toBeLessThan(0.01);
+  }
+});

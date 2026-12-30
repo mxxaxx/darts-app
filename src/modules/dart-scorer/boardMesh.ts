@@ -200,6 +200,21 @@ export function locate(im: Rgba): Pinned | null {
     if (p.support > (best?.support ?? 0.55) && patternScore(P, scaled(p.H, sm.scale)) > 0.5) best = p;
     if (best && best.support > 0.8) break;
   }
+  return best && { ...best, H: righted(best.H, im) };
+}
+
+/**
+ * The colours repeat every second sector, so ten turns of the board look right. Take the one with the 20 at the top for a
+ * phone that is not rolled. Straight up on the board and the picture's sideways direction are then at right angles in space.
+ * That holds from any side, while the 20's place in the picture swings by more than a sector in a steep view.
+ */
+export function righted(H: Mat3, im: { width: number; height: number }): Mat3 {
+  let best = H, least = 9;
+  for (let k = 0; k < 10; k++) {
+    const T = turned(H, k * 36), s = T[8] > 0 ? -1 : 1; // straight up on the board is minus its second column
+    const x = s * (T[1] - (im.width / 2) * T[7]), y = s * (T[4] - (im.height / 2) * T[7]), a = Math.abs(Math.atan2(x, -y));
+    if (a < least) { least = a; best = T; }
+  }
   return best;
 }
 
