@@ -19,7 +19,7 @@ const [a, b] = await Promise.all([phone("ann"), phone("bob")]);
 try {
   await a.goto(base + "#/new"); await a.tap_("101"); await a.tap_("Rated"); await a.getByText("Only darts the camera sees count").waitFor(); await a.shot("rated-new"); await a.tap_("Create game");
   await a.getByText("Rated: the result changes").waitFor(); const code = await a.locator(".code").innerText(), id = a.url().split("/").pop();
-  await b.goto(base + `#/join/${code}`); await b.getByText("Rated: the result changes").waitFor(); await b.locator(".card", { hasText: `ann_${tag}` }).getByText("1000").waitFor(); await b.shot("rated-lobby");
+  await b.goto(base + `#/join/${code}`); await b.getByText("Rated: the result changes").waitFor(); await b.locator(".oche > div", { hasText: `ann_${tag}` }).getByText("1000").waitFor(); await b.shot("rated-lobby");
   await a.tap_("Start game"); await a.getByText("Turn on the camera to throw").waitFor(); await a.shot("rated-nocam");
   assert.equal(await a.locator(".pad").count(), 0, "no keypad"); assert.equal(await a.getByLabel("Add a missed dart").count(), 0);
   assert.match((await a.op({ op: "act", id, action: { type: "dart", s: 20, m: 3, src: "m" } })).error, /camera/);

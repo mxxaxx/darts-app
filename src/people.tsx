@@ -181,7 +181,7 @@ export function Player({ me, id }: { me: string; id: string }) {
       : f ? <p class="dim">You asked {name} to be friends. They have not answered yet.</p>
       : <Act class="btn main wide" onAct={async () => { await ask(name); await load(); }}>Add as a friend</Act>)}
     {duels.length > 0 && <p class="duel"><b>{won} to {duels.length - won}</b>{won * 2 === duels.length ? "Level between you two" : won * 2 > duels.length ? `You lead ${name}` : `${name} leads you`}{duels.length > 99 && " in your last 100 games"}</p>}
-    {rows.length > 0 && <table class="versus"><thead><tr><th /><th>You</th><th>{name}</th></tr></thead><tbody>{rows.filter(([, a, b]) => a || b).map(([t, a, b, low]) => {
+    {rows.length > 0 && <table class="facing"><thead><tr><th /><th>You</th><th>{name}</th></tr></thead><tbody>{rows.filter(([, a, b]) => a || b).map(([t, a, b, low]) => {
       const up = a && b && a !== b ? (low ? a < b : a > b) ? 1 : 2 : 0;
       return <tr key={t}><th scope="row">{t}</th><td class={up === 1 ? "up" : ""}>{show(t, a)}</td><td class={up === 2 ? "up" : ""}>{show(t, b)}</td></tr>; })}</tbody></table>}
     {!s && <p class="dim">{name} has not finished a game yet.</p>}
