@@ -22,12 +22,14 @@ export type CallerEvent =
   | { type: "yours" }
   /** What to throw at in a practice drill: a bed, or a score to get. `next` puts "Next three darts" in front. */
   | { type: "aim"; segment?: number; multiplier?: number; require?: number; next?: boolean }
+  /** The camera counts other darts than are scored: "Check the score". */
+  | { type: "check" }
   | { type: "correction"; total?: number; left?: number };
 
 export type CallerMode = "darts-and-turns" | "turns-only";
 
 export interface VoiceCallerOptions {
-  /** URL of caller-en-gb.bin, or of the folder it is in, ending with a slash. */
+  /** The folder with the clips, ending with a slash. */
   packUrl: string;
   enabled?: boolean;
   mode?: CallerMode;
@@ -54,6 +56,12 @@ export interface VoiceCaller {
 /** A call this late would confuse more than help. */
 const STALE_MS = 8_000;
 const GAP_S = 0.04;
+/** Scores and most calls. */
+const MAIN_PACK = "caller-en-gb.bin";
+/** "441 left" and so on: twice the size, so it loads second. */
+const LEFT_PACK = "caller-en-gb-left.bin";
+/** A clip still downloading after this long is left out, so the calls behind it are not held up. */
+const CLIP_WAIT_MS = 2_000;
 
 interface Call {
   clips: string[];
@@ -84,6 +92,7 @@ export function clipsFor(event: CallerEvent): string[] {
     case "win":
     case "next":
     case "yours":
+    case "check":
       return [event.type];
     case "aim": {
       const { segment, multiplier = 1, require } = event;
@@ -109,28 +118,28 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
   let disposed = false;
   let generation = 0; // raised to abandon whatever is playing
   let calls: Call[] = [];
-  let pack: Promise<Map<string, ArrayBuffer>> | null = null;
+  const packs = new Map<string, Promise<Map<string, ArrayBuffer>>>();
   const decoded = new Map<string, Promise<AudioBuffer>>();
 
-  function loadPack() {
-    const url = options.packUrl.endsWith("/") ? `${options.packUrl}caller-en-gb.bin` : options.packUrl;
-    pack ??= fetch(url)
-      .then((response) => {
-        if (!response.ok) throw new Error(`caller pack: HTTP ${response.status}`);
-        return response.arrayBuffer();
-      })
-      .then(parsePack)
-      .catch((error) => {
-        pack = null; // try again next time
-        throw error;
-      });
+  function loadPack(file: string) {
+    let pack = packs.get(file);
+    if (!pack) {
+      pack = fetch(options.packUrl + file)
+        .then((response) => {
+          if (!response.ok) throw new Error(`caller pack: HTTP ${response.status}`);
+          return response.arrayBuffer();
+        })
+        .then(parsePack);
+      packs.set(file, pack);
+      pack.catch(() => packs.delete(file)); // try again next time
+    }
     return pack;
   }
 
   function clip(name: string) {
     let buffer = decoded.get(name);
     if (!buffer) {
-      buffer = loadPack().then((clips) => {
+      buffer = loadPack(/^l\d+$/.test(name) ? LEFT_PACK : MAIN_PACK).then((clips) => {
         const bytes = clips.get(name);
         if (!bytes || !context) throw new Error(`caller clip missing: ${name}`);
         return context.decodeAudioData(bytes.slice(0)); // decoding empties the buffer it is given
@@ -172,6 +181,14 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
     });
   }
 
+  /** iPhone can put sound to sleep, such as when the microphone starts. Wake it, as a hands-free game has no taps. */
+  async function awake() {
+    if (context && context.state !== "running" && context.state !== "closed") {
+      await within(context.resume(), 1_000);
+    }
+    return context?.state === "running";
+  }
+
   async function drain() {
     if (playing) return;
     playing = true;
@@ -181,10 +198,12 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
         const mine = generation;
         if (Date.now() - call.at > STALE_MS) continue;
         try {
-          const buffers = await Promise.all(call.clips.map(clip));
-          for (const buffer of buffers) {
-            if (mine !== generation || !enabled || context?.state !== "running") break;
-            await play(buffer);
+          const buffers = call.clips.map((name) => within(clip(name), CLIP_WAIT_MS));
+          for (const loading of buffers) {
+            const buffer = await loading;
+            if (mine !== generation || !enabled || !(await awake())) break;
+            if (mine !== generation || !enabled) break;
+            if (buffer) await play(buffer);
           }
         } catch (error) {
           console.warn("[voice-caller]", error);
@@ -227,7 +246,9 @@ export function createVoiceCaller(options: VoiceCallerOptions): VoiceCaller {
     const target = context;
     // resume() can hang forever outside a tap, so do not wait on it alone.
     await Promise.race([target.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1_000))]);
-    loadPack().catch((error) => console.warn("[voice-caller]", error));
+    loadPack(MAIN_PACK)
+      .then(() => loadPack(LEFT_PACK))
+      .catch((error) => console.warn("[voice-caller]", error));
     return target.state === "running";
   }
 
@@ -290,6 +311,14 @@ export function parsePack(buffer: ArrayBuffer): Map<string, ArrayBuffer> {
   return new Map(
     Object.entries(index).map(([name, [offset, length]]) => [name, buffer.slice(base + offset, base + offset + length)]),
   );
+}
+
+/** The result, or undefined if it fails or takes too long. */
+function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms, undefined);
+    promise.then(resolve, (error) => { console.warn("[voice-caller]", error); resolve(undefined); }).finally(() => clearTimeout(timer));
+  });
 }
 
 function clamp(value: number) {

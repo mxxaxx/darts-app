@@ -21,7 +21,7 @@ const rank = [bo, me, "3", "4"].map((id, i) => ({ id, username: names[id] ?? [""
 const scenes = {
   signin: { hash: "", out: true }, home: { hash: "", games: [row(play([big])), row(null, { id: "g2", host: bo, players: [bo], status: "lobby" })] }, new: { hash: "#/new" }, friends: { hash: "#/friends" }, rankings: { hash: "#/rankings" }, me: { hash: "#/me" },
   practice: { hash: "#/practice" },
-  drills: { hash: "#/practice/drills" }, rules: { hash: "#/practice/drills", act: (p) => p.getByText("Bob's 27").click() },
+  setup: { hash: "#/practice/game" }, rules: { hash: "#/practice", act: (p) => p.getByText("Bob's 27").click() },
   ...Object.fromEntries([["bobs27", ["2x1", "0x0", "2x1"]], ["halve", ["1x15", "1x15", "end", "2x16", "0x0", "0x0", "end", "1x3"]], ["121", ["3x20", "1x20", "1x1", "end"]], ["cricket", ["3x20", "1x19"]], ["ladder", ["1x20", "1x20", "0x0", "end"]], ["countup", ["3x20", "3x20", "3x20"]], ["jdc", ["1x10", "2x10", "3x10"]]]
     .map(([id, darts]) => [`drill-${id}`, { hash: "#/practice/play", drill: { id, darts } }])), lobby: { hash: "#/game/g1", games: [row(null, { status: "lobby", teams: [[me], []], players: [me] })] },
   start: { hash: "#/game/g1", games: [row(play([]))], quick: true },

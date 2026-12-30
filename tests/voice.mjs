@@ -14,7 +14,7 @@ await ctx.addInitScript((s) => { localStorage.setItem("sb-127-auth-token", s); l
 await ctx.route(/127\.0\.0\.1:54321|supabase\.co/, (r) => { const u = r.request().url(); return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, json: u.includes("/profiles") ? { id, username: "malik" } : u.includes("/user") ? user : [] }); });
 const tap = (t) => p.getByRole("button", { name: t, exact: true }).click(), hit = (s) => p.locator(".pad").getByRole("button", { name: String(s), exact: true }).click();
 try {
-  await p.goto(base); await tap("Practice alone"); await tap("501"); await tap("Nobody"); await tap("Start practice");
+  await p.goto(base); await tap("Practice alone"); await tap("Change the game"); await tap("501"); await tap("Nobody"); await tap("Start practice");
   await tap("Treble"); await hit(20); await hit(5); await hit(1);
   if (process.env.CAMERA) { await tap("Turn on the camera"); await p.waitForTimeout(500); }
   const t0 = Date.now(); await p.getByRole("button", { name: "Turn voice control on" }).click();

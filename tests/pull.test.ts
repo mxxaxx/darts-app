@@ -9,6 +9,7 @@ it("passes at once only when the turn is complete and the count agrees", () => {
   expect(onPull(game(501, d(20), d(5)), "a", "")).toBe("count");
   expect(onPull(game(101, d(20, 3), d(20, 2)), "a", "")).toBe("pass"); // bust
   expect(onPull(game(501), "a", "")).toBe("ignore");
+  expect(onPull(game(501), "a", "wrong", true)).toBe("count"); // the camera saw darts but scored none
   expect(onPull(game(501, d(20)), "b", "")).toBe("ignore");
   expect(onPull(game(101, d(17, 3), d(25, 2)), "a", "")).toBe("ignore"); // a finish takes a tap
   const alone = [d(17, 3), d(25, 2)].reduce((g: GameState, a) => apply(g, "a", a).state, newGame({ start: 101, doubleOut: true, legsToWin: 2, teamSize: 1, solo: true }, [["a"], []]));

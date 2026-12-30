@@ -128,7 +128,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       <div class="legs">{drill && <><span>{drill.rules.id === "121" ? drill.score ? result(drill.rules, drill.score) : "Nothing finished yet" : drill.rules.id === "ladder" ? `Reached ${drill.score}` : drill.rules.unit === "of 10" ? `Hit ${drill.score}` : drill.rules.unit === "darts" ? `Darts ${drill.score}` : drill.rules.id === "countup" ? "" : `Score ${minus(drill.score)}`}</span><span>Turn {drill.turn}{drill.rules.turns ? ` of ${drill.rules.turns}` : ""}</span></>}{!drill && !finish && <span>Legs {s.legsWon[t]}</span>}{solo && !drill && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
     <MediaView m={media} my={my} big={camera} wanted />
     {media.wrong && !media.pull && <p class="warn" role="status">{media.wrong}</p>}
-    {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.out ? finish ? "You got it" : "Leg finished" : cur.darts.length < 3 && !s.turnOver ? `Only ${cur.darts.length} scored, so the rest count as missed` : "")}</span>
+    {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.out ? finish ? "You got it" : "Leg finished" : cur.darts.length < 3 && !s.turnOver ? `${cur.darts.length ? `Only ${cur.darts.length}` : "None"} scored, so the rest count as missed` : "")}</span>
       <button class="btn slim" onClick={media.pull.cancel}>Not yet</button><button class="btn slim main" disabled={!!p} onClick={media.pull.now}>{media.pull.held ? "Next" : `Next (${media.pull.left})`}</button></div>}
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart sum">{drill ? drill.gain : cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>
@@ -163,7 +163,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       {drill && <p class="small"><b>{drill.rules.name}.</b> {drill.rules.how}</p>}
       {media.settings}
       {voice.settings}
-      <button class="btn" onClick={() => go(drill ? "/practice/drills" : solo ? "/practice" : "/")}>Leave for now</button>
+      <button class="btn" onClick={() => go(solo ? "/practice" : "/")}>Leave for now</button>
       {solo ? <button class="btn" onClick={solo.end}>{drill ? "End drill, no result" : finish ? "End practice" : "End practice, keep finished legs"}</button> : <>{quiet && <Act class="btn" onAct={async () => live.take(await gameOp({ op: "abandon", id: row.id }))}>End game, no result</Act>}
       {quit ? <button class="btn warn" onClick={() => live.send({ type: "resign" })}>Yes, give the win to the other side</button> : <button class="btn" onClick={() => setQuit(true)}>Resign</button>}</>}
       <button class="btn main" onClick={() => { setSheet(""); setQuit(false); }}>Back to the game</button></Sheet>}
