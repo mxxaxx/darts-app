@@ -39,6 +39,7 @@ export class Recognizer {
   private rest: Float32Array = new Float32Array(0);
   private context: Float32Array = new Float32Array(CONTEXT);
   private kept: Float32Array[] = [];
+  private pieces: string[] = [];
   private talking = false;
   private quiet = 0;
   private spoken = 0;
@@ -46,7 +47,8 @@ export class Recognizer {
   constructor(ort: typeof Ort) { this.ort = ort; this.state = this.zero(); }
   private zero() { return new this.ort.Tensor("float32", new Float32Array(256), [2, 1, 128]); }
 
-  async load(get: (name: "encoder" | "decoder" | "speech") => Promise<Uint8Array>) {
+  async load(get: (name: "encoder" | "decoder" | "speech") => Promise<Uint8Array>, pieces = "") {
+    this.pieces = pieces.split("\n");
     const open = async (n: "encoder" | "decoder" | "speech") => this.ort.InferenceSession.create(await get(n), { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
     this.vad = await open("speech"); this.enc = await open("encoder"); this.dec = await open("decoder");
   }
@@ -114,10 +116,10 @@ export class Recognizer {
   }
 
   /** The phrase that fits a stretch of speech best, among the kinds that make sense now. */
-  async understand(sound: Float32Array, wanted: (h: Heard) => boolean = () => true): Promise<Match | null> {
+  async understand(sound: Float32Array, wanted: (h: Heard) => boolean = () => true): Promise<{ match: Match | null; text: string }> {
     interface Hyp { lp: number; last: number; row: number; n: number; at: Map<number, string[]> }
     const one = (await this.enc.run({ input_values: new this.ort.Tensor("float32", sound, [1, sound.length]) })).last_hidden_state;
-    const free = { lp: 0, last: BEGIN, row: 0, n: 0, on: true };
+    const free = { lp: 0, last: BEGIN, row: 0, n: 0, on: true, text: "" };
     const done = new Map<string, number>();
     let hyps: Hyp[] = [{ lp: 0, last: BEGIN, row: 0, n: 0, at: new Map([[0, []]]) }], past: Past | null = null, top = -Infinity;
     for (let s = 0; s < STEPS && (hyps.length || free.on); s++) {
@@ -131,7 +133,7 @@ export class Recognizer {
         let best = 0;
         for (let i = 1; i < VOCAB; i++) if (p[o + i] > p[o + best]) best = i;
         free.lp += p[o + best];
-        if (best === END) free.on = false; else { free.last = best; free.row = mine; free.n++; }
+        if (best === END) free.on = false; else { free.last = best; free.row = mine; free.n++; free.text += this.pieces[best] ?? ""; }
       }
       const more: Hyp[] = [];
       hyps.forEach((h, b) => {
@@ -153,8 +155,9 @@ export class Recognizer {
       hyps = more.sort((a, b) => b.lp - a.lp).slice(0, BEAM).filter((h) => h.lp + PER_PIECE * (h.n + 4) > top - 6);
     }
     const all = [...done].sort((a, b) => b[1] - a[1]);
-    if (!all.length) return null;
-    return { heard: JSON.parse(all[0][0]) as Heard, off: free.lp + PER_PIECE * free.n - all[0][1], lead: all.length > 1 ? all[0][1] - all[1][1] : 99 };
+    const text = free.text.replace(/▁/g, " ").trim();
+    if (!all.length) return { match: null, text };
+    return { text, match: { heard: JSON.parse(all[0][0]) as Heard, off: free.lp + PER_PIECE * free.n - all[0][1], lead: all.length > 1 ? all[0][1] - all[1][1] : 99 } };
   }
 }
 
