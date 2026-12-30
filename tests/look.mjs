@@ -19,7 +19,7 @@ const T = [20, 3], big = [T, T, T, "end"], ton = [T, [20, 1], [20, 1], "end"];
 const row = (s, x = {}) => ({ id: "g1", code: "K7PQX", host: me, cfg: s?.cfg ?? cfg, video: false, status: "active", teams: s?.teams ?? [[me], [bo]], players: [me, bo], invited: [], state: s, version: 3, rematch: null, updated_at: new Date().toISOString(), ...x });
 const rank = [bo, me, "3", "4"].map((id, i) => ({ id, username: names[id] ?? ["", "", "oche_ann", "tom"][i], games: 20 - i * 3, wins: 14 - i * 3, avg3: 61.4 - i * 7, t180: 4 - i, t140: 9, t100: 31, hi_out: 121, best_leg: 18 }));
 const scenes = {
-  signin: { hash: "", out: true }, fresh: { hash: "", alone: true }, daily: { hash: "", usual: true, done: [{ id: "g9", teams: [[me], [bo]], players: [me, bo], legs: [1, 2], winner: 1 }], days: [0, 1, 3, 4] }, home: { hash: "", usual: true, games: [row(play([big])), row(null, { id: "g2", host: bo, players: [bo], status: "lobby" })] }, new: { hash: "#/new" }, friends: { hash: "#/friends" }, rankings: { hash: "#/rankings" }, me: { hash: "#/me" },
+  signin: { hash: "", out: true }, fresh: { hash: "", alone: true }, badcode: { hash: "#/join/XXXXX", refuse: "No game has that code" }, daily: { hash: "", usual: true, done: [{ id: "g9", teams: [[me], [bo]], players: [me, bo], legs: [1, 2], winner: 1 }], days: [0, 1, 3, 4] }, home: { hash: "", usual: true, games: [row(play([big])), row(null, { id: "g2", host: bo, players: [bo], status: "lobby" })] }, new: { hash: "#/new" }, friends: { hash: "#/friends" }, rankings: { hash: "#/rankings" }, me: { hash: "#/me" },
   practice: { hash: "#/practice" }, lobby: { hash: "#/game/g1", games: [row(null, { status: "lobby", teams: [[me], []], players: [me] })] },
   start: { hash: "#/game/g1", games: [row(play([]))], quick: true },
   mine: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3]]]))] }, theirs: { hash: "#/game/g1", games: [row(play([ton, [T, [5, 1]]]))] },
@@ -42,6 +42,7 @@ const work = async ({ n, c, tag, size }) => {
     const u = r.request().url(), one = u.includes("id=eq."), games = c.games ?? [];
     const json = u.includes("/profiles") ? (one ? [{ id: me, username: "malik" }] : Object.entries(names).map(([id, username]) => ({ id, username }))) : u.includes("/user") ? user : u.includes("leaderboard") ? rank
       : u.includes("/friendships") ? c.alone ? [] : u.includes("accepted=eq.true") ? [bo, "3", "4", "5", "6"].map((id) => ({ requester: me, addressee: id, accepted: true })) : [{ requester: me, addressee: bo, accepted: true }, { requester: "3", addressee: me, accepted: false }] : u.includes("/game_results") ? (c.days ?? []).map((d) => ({ finished_at: new Date(Date.now() - d * 864e5).toISOString() })) : u.includes("status=eq.finished") ? c.done ?? [] : u.includes("/games") ? (one ? games.slice(0, 1) : games) : [];
+    if (c.refuse && u.includes("/functions/")) return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, json: { error: c.refuse, rule: true } });
     return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-expose-headers": "*", "content-range": "0-0/1" }, json });
   });
   await p.goto(base + c.hash); await p.waitForTimeout(c.quick ? 900 : 1500); if (c.quick && c.act) await p.mouse.click(5, 5);

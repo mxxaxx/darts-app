@@ -67,8 +67,15 @@ function usePast(me: string): Past {
   return past;
 }
 
+export function CodeField() {
+  const [code, setCode] = useState("");
+  return <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) go(`/join/${code.trim().toUpperCase()}`); }}>
+    <input class="field" placeholder="Got a game code?" aria-label="Game code" maxLength={5} autocapitalize="characters" autocomplete="off" value={code} onInput={(e) => setCode(e.currentTarget.value)} />
+    <button class="btn">Join</button></form>;
+}
+
 export function Home({ me }: { me: string }) {
-  const [games, set] = useState<Game[] | null>(null), [code, setCode] = useState("");
+  const [games, set] = useState<Game[] | null>(null);
   const past = usePast(me), book = useMemo(() => loadBook(me), [me]), cfg = usual();
   const load = async () => {
     const { data, error } = await db.from("games").select("id,code,host,cfg,status,teams,players,invited,updated_at")
@@ -114,9 +121,7 @@ export function Home({ me }: { me: string }) {
     {run.count > 0 && <div class="run"><div><b>{run.count}</b><span>{run.count === 1 ? "day in your streak" : "days in your streak"}<small>{run.last ? "Throw today or it ends tonight" : "Two days off are fine"}</small></span></div>
       <ol>{run.week.map((d) => <li key={d.day} class={d.played ? "hit" : ""} aria-label={d.played ? "played" : "not played"}>{weekday(d.day)}</li>)}</ol></div>}
     {past.last && <a class="last" href={`#/game/${past.last.id}`}><span class="grow">{past.last.won ? `You beat ${past.last.foes}` : `${past.last.foes} beat you`}<small>Last game, legs {past.last.legs[0]} to {past.last.legs[1]}</small></span><span class="plain">Look back</span></a>}
-    <form class="row" onSubmit={(e) => { e.preventDefault(); if (code.trim()) go(`/join/${code.trim().toUpperCase()}`); }}>
-      <input class="field" placeholder="Got a game code?" aria-label="Game code" maxLength={5} autocapitalize="characters" autocomplete="off" value={code} onInput={(e) => setCode(e.currentTarget.value)} />
-      <button class="btn">Join</button></form>
+    <CodeField />
   </div>;
 }
 
@@ -127,8 +132,8 @@ export function NewGame({ me }: { me: string }) {
   const { friends } = useFriends(me);
   return <div class="page">
     <div class="row"><h1 class="grow">New game</h1><button class="btn slim" onClick={() => go("/")}>Cancel</button></div>
-    <Choice big label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
-    <Choice label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
+    <Choice big quiet label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
+    <Choice quiet label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
     <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle>
       <Toggle on={video} set={setVideo}>Live video of the board</Toggle>

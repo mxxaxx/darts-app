@@ -21,8 +21,8 @@ export function Act(p: { onAct: () => unknown; class?: string; disabled?: boolea
     set(false);
   }}>{p.children}</button>;
 }
-export function Choice<T extends string | number>(p: { label: string; big?: boolean; value: T; options: [T, string][]; onPick: (v: T) => void }) {
-  return <div class="stack"><h2>{p.label}</h2><div class={`seg ${p.big ? "big" : ""}`} role="group" aria-label={p.label}>
+export function Choice<T extends string | number>(p: { label: string; big?: boolean; /** The options explain themselves, so the label is only read aloud. */ quiet?: boolean; value: T; options: [T, string][]; onPick: (v: T) => void }) {
+  return <div class="stack">{!p.quiet && <h2>{p.label}</h2>}<div class={`seg ${p.big ? "big" : ""}`} role="group" aria-label={p.label}>
     {p.options.map(([v, t]) => <button key={v} aria-pressed={v === p.value} onClick={() => p.onPick(v)}>{t}</button>)}
   </div></div>;
 }
