@@ -43,5 +43,7 @@ try {
   assert.ok(log.split(" / ").length > turns, "turns did not pass by themselves");
   if (process.env.WANT) for (const t of log.split(" / ").slice(0, turns)) assert.equal(t, process.env.WANT);
   await p.waitForTimeout(5000); const cues = await p.evaluate(() => window.sounds.filter((x) => x === window.cue).length); console.log("spoken cues:", cues); assert.ok(cues >= turns, "the next three darts were not called");
+  await tap("Menu"); console.log(await p.getByText("Camera speed on this phone").innerText());
+  if (shots) await p.screenshot({ path: `${shots}/handsfree-menu.png` });
   assert.deepEqual(errors, []); console.log("hands-free ok");
 } finally { await browser.close(); }

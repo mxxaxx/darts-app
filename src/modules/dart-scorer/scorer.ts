@@ -24,7 +24,7 @@ export interface ScorerEvents {
   /** darts in the board now, not counting those there when the turn began; looks at whole pictures, whatever was scored; sent again after every scored dart, even if the number is the same */
   count: { seen: number; sure: number };
   /** ms this phone needs per camera frame and per network run, now and then */
-  speed: { frame: number; network: number };
+  speed: { frame: number; network: number; /** which main network this phone got */ model: 'large' | 'small' };
 }
 export type Emit = <K extends keyof ScorerEvents>(event: K, value: ScorerEvents[K]) => void;
 

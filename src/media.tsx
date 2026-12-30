@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type Action, type GameState } from "../supabase/functions/game/engine.ts";
 import { db, type Game } from "./api";
 import { attachVideo, createBoardVideo, supabaseSignal, type BoardVideo, type PeerStatus } from "./modules/board-video/index.ts";
-import type { DartScorer } from "./modules/dart-scorer/index.ts";
+import type { DartScorer, ScorerEvents } from "./modules/dart-scorer/index.ts";
 import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
 import { mismatch, usePull, type Pull, type Seen } from "./pull";
@@ -72,7 +72,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   count.current = seen;
   // A dart typed in by hand may still be on its way to the count, so the two are compared once the score has been still for a while.
   const [settled, setSettled] = useState(false), fresh = useRef(settled); fresh.current = settled;
-  const [speed, setSpeed] = useState<{ frame: number; network: number } | null>(null);
+  const [speed, setSpeed] = useState<ScorerEvents["speed"] | null>(null);
   const darts = `${turnKey} ${cur.darts.map((d) => `${d.s}x${d.m}`).join()}`;
   useEffect(() => {
     fresh.current = false; setSettled(false);
@@ -233,7 +233,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     videoNote: !row.video || cur.p === me ? "" : peers[cur.p] === "unavailable" ? "Video cannot connect. Scores still update" : peers[cur.p] === "connected" && waited ? "Their camera is off" : "Connecting video…",
     settings: <div>
       <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>
-      {score && speed && <p class="small dim">Camera speed on this phone: {speed.frame} ms a picture, {speed.network} ms a dart check</p>}
+      {score && speed && <p class="small dim">Camera speed on this phone: {speed.frame} ms a picture, {speed.network} ms a dart check, {speed.model} model</p>}
       <Toggle on={say} set={(v) => { keep("voice", v); setSay(v); if (v) void caller.unlock(); caller.setEnabled(v); }}>Voice caller</Toggle>
       {say && <Toggle on={each} set={(v) => { keep("eachdart", v); setEach(v); caller.setMode(v ? "darts-and-turns" : "turns-only"); }}>Call every dart</Toggle>}
       {stream && <button class="btn slim" onClick={() => setStream(null)}>Turn off the camera</button>}</div>,

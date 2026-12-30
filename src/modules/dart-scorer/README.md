@@ -10,7 +10,7 @@ Camera dart scoring for iPhone Safari. Everything runs on the phone, in a Web Wo
     s.on('lighting', (v) => {});       // { ok, reason? }
     s.on('framing', (v) => {});        // { ok, hint? }
     s.on('count', (v) => {});          // { seen, sure }: darts in the board now, a hint only; `sure` is the chance that it is right
-    s.on('speed', (v) => {});          // { frame, network } in ms
+    s.on('speed', (v) => {});          // { frame, network, model }: ms, and 'large' or 'small' network
     await s.start();                   // rejects if the browser cannot run it
     s.setIdle(true);                  // while somebody else throws: looks about 7 times less often
     s.expectMore();                   // the player removed a false dart, so one more can come
