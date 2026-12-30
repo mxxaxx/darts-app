@@ -3,6 +3,7 @@ import { checkout, currentTurn, label, value, type Dart, type GameState } from "
 import { gameOp, nameOf, type Game } from "./api";
 import { GHOST } from "./practice";
 import { FriendPicker, useFriends } from "./pages";
+import { RatingChange, useRatings } from "./rating";
 import { Act, go, Sheet, toast } from "./ui";
 import { useGame, type Play } from "./useGame";
 import { Dartboard } from "./dartboard";
@@ -22,7 +23,7 @@ export function GameScreen({ id, me }: { id: string; me: string }) {
 function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }) {
   const full = g.teams.every((t) => t.length === g.cfg.teamSize), host = g.host === me;
   const { friends } = useFriends(me);
-  const [picked, pick] = useState<string[]>([]);
+  const [picked, pick] = useState<string[]>([]), rating = useRatings(g.players);
   const link = `${location.origin}${location.pathname}#/join/${g.code}`;
   const free = friends.filter((f) => !g.players.includes(f) && !g.invited.includes(f));
   if (!g.players.includes(me)) return <div class="page"><h1>{nameOf(g.host)} invited you</h1><button class="btn main" onClick={() => go(`/join/${g.code}`)}>Join game</button></div>;
@@ -35,7 +36,7 @@ function Lobby({ g, me, take }: { g: Game; me: string; take: (g: Game) => void }
         else { await navigator.clipboard.writeText(link); toast("Link copied"); }
       }}>Send invite link</Act></div>}
     <div class="sides">{([0, 1] as const).map((t) => <div class={`card stack ${g.teams[t].includes(me) ? "mine" : ""}`} key={t}><h2>{g.cfg.teamSize === 2 ? `Team ${t + 1}` : t ? "Throws second" : "Throws first"}</h2>
-      {Array.from({ length: g.cfg.teamSize }, (_, i) => g.teams[t][i] ? <b key={i}>{nameOf(g.teams[t][i])}</b> : <span key={i} class="dim">Open</span>)}
+      {Array.from({ length: g.cfg.teamSize }, (_, i) => g.teams[t][i] ? <div key={i}><b>{nameOf(g.teams[t][i])}</b> <span class="dim small">{rating[g.teams[t][i]]}</span></div> : <span key={i} class="dim">Open</span>)}
       {!g.teams[t].includes(me) && g.teams[t].length < g.cfg.teamSize && <Act class="btn slim" onAct={async () => take(await gameOp({ op: "join", code: g.code, team: t }))}>Move here</Act>}</div>)}</div>
     {!full && free.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={free} picked={picked} set={pick} />
       <Act class="btn" disabled={!picked.length} onAct={async () => { take(await gameOp({ op: "invite", id: g.id, invite: picked })); pick([]); }}>Invite</Act></div>}
@@ -151,6 +152,7 @@ function Result({ g, s, me }: { g: Game; s: GameState; me: string }) {
     <p class="dim">{g.cfg.start}, legs {s.legsWon[0]} to {s.legsWon[1]}{s.resigned ? `. ${s.resigned === me ? "You" : nameOf(s.resigned)} resigned` : ""}</p></div>
     <table><thead><tr><th /><th>Player</th><th>Average</th><th>180s</th><th>Best finish</th></tr></thead><tbody>
       {s.teams.flat().map((p) => { const x = s.stats[p]; return <tr key={p} class={p === me ? "me" : ""}><td /><td>{nameOf(p)}</td><td>{x.darts ? ((x.points / x.darts) * 3).toFixed(1) : "–"}</td><td>{x.t180}</td><td>{x.hiOut || "–"}</td></tr>; })}</tbody></table>
+    <RatingChange game={g.id} s={s} />
     <Act class="btn main wide" onAct={async () => {
       const n = await gameOp({ op: "rematch", id: g.id });
       go(`/join/${n.code}`);

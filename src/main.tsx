@@ -3,7 +3,8 @@ import { render } from "preact";
 import { useEffect, useErrorBoundary, useState } from "preact/hooks";
 import type { Session } from "@supabase/supabase-js";
 import { db, gameOp, liveChannel, googleEnabled, setName, signUp } from "./api";
-import { CodeField, Friends, Home, Me, NewGame, Rankings } from "./pages";
+import { CodeField, Home, NewGame } from "./pages";
+import { Credits, Friends, Me, Player, Rankings } from "./people";
 import { Dartboard, T20 } from "./dartboard";
 import { GameScreen } from "./game";
 import { PracticeGame, PracticeHome } from "./practice-pages";
@@ -105,9 +106,11 @@ function App() {
   if (at === "join" && arg) return <Join key={arg} code={arg} />;
   if (at === "practice") return arg === "play" ? <PracticeGame me={me} /> : <PracticeHome me={me} />;
   if (at === "new") return <NewGame me={me} />;
+  if (at === "credits") return <Credits />;
+  if (at === "player" && arg === me) return <><Me me={me} name={name} /><Tabs at="me" asks={asks} /></>;
   return <>
-    {at === "friends" ? <Friends me={me} /> : at === "rankings" ? <Rankings me={me} /> : at === "me" ? <Me me={me} name={name} /> : <Home me={me} />}
-    <Tabs at={["friends", "rankings", "me"].includes(at) ? at : ""} asks={asks} /></>;
+    {at === "player" && arg ? <Player key={arg} me={me} id={arg} /> : at === "friends" ? <Friends me={me} /> : at === "rankings" ? <Rankings me={me} /> : at === "me" ? <Me me={me} name={name} /> : <Home me={me} />}
+    <Tabs at={["friends", "rankings", "me"].includes(at) ? at : at === "player" ? "friends" : ""} asks={asks} /></>;
 }
 function Join({ code }: { code: string }) {
   const [err, setErr] = useState("");

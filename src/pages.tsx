@@ -4,9 +4,9 @@ import { db, gameOp, liveChannel, loadNames, nameOf, setName, type Game } from "
 import { Dartboard, T20 } from "./dartboard";
 import { loadBook } from "./practice";
 import { streak, weekday } from "./streak";
-import { Act, Avatar, Choice, go, toast, Toggle } from "./ui";
+import { Act, Avatar, Choice, go, Toggle } from "./ui";
 
-interface Friend { requester: string; addressee: string; accepted: boolean }
+export interface Friend { requester: string; addressee: string; accepted: boolean }
 export function useFriends(me: string) {
   const [all, set] = useState<Friend[] | null>(null);
   const load = async () => {
@@ -25,7 +25,7 @@ export function FriendPicker({ ids, picked, set }: { ids: string[]; picked: stri
 const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2 v 2" : "1 v 1"}, first to ${c.legsToWin}`;
 
 /** The game you usually play, or null before your first one. */
-const usual = (): Config | null => { try { const c = localStorage.getItem("cfg"); return c ? { start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, ...JSON.parse(c) } : null; } catch { return null; } };
+export const usual = (): Config | null => { try { const c = localStorage.getItem("cfg"); return c ? { start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, ...JSON.parse(c) } : null; } catch { return null; } };
 
 interface Last { id: string; won: boolean; foes: string; legs: [number, number] }
 /** What the start screen knows about earlier days. It is kept on the phone, so nothing jumps around when the screen opens. */
@@ -139,55 +139,4 @@ export function NewGame({ me }: { me: string }) {
       const g = await gameOp({ op: "create", cfg: c, invite: picked });
       location.replace(`#/game/${g.id}`);
     }}>Create game</Act></div>;
-}
-
-export function Friends({ me }: { me: string }) {
-  const { all, load, other } = useFriends(me);
-  const [n, set] = useState("");
-  const drop = async (f: Friend) => { const { error } = await db.from("friendships").delete().eq("requester", f.requester).eq("addressee", f.addressee); if (error) throw error; await load(); };
-  const asks = all?.filter((f) => !f.accepted && f.addressee === me) ?? [], sent = all?.filter((f) => !f.accepted && f.requester === me) ?? [], ok = all?.filter((f) => f.accepted) ?? [];
-  const [confirm, setConfirm] = useState("");
-  return <div class="page"><h1>Friends</h1>
-    <div class="row"><input class="field" placeholder="Player name" aria-label="Player name" autocapitalize="off" autocomplete="off" value={n} onInput={(e) => set(e.currentTarget.value)} />
-      <Act class="btn main" disabled={!n.trim()} onAct={async () => {
-        const { data, error } = await db.rpc("add_friend", { p_username: n }); if (error) throw error;
-        toast(data === "accepted" ? `You and ${n.trim()} are friends` : `Request sent to ${n.trim()}`); set(""); await load();
-      }}>Add</Act></div>
-    {asks.length > 0 && <div class="stack"><h2>Requests</h2>{asks.map((f) => <div class="card row" key={f.requester}><b class="grow">{nameOf(f.requester)}</b>
-      <Act class="btn slim" onAct={() => drop(f)}>No</Act>
-      <Act class="btn slim main" onAct={async () => { const { error } = await db.from("friendships").update({ accepted: true }).eq("requester", f.requester).eq("addressee", me); if (error) throw error; await load(); }}>Accept</Act></div>)}</div>}
-    {ok.length > 0 && <div class="list">{ok.map((f) => { const id = other(f); return <div class="row" key={id}><b class="grow">{nameOf(id)}</b>
-      {confirm === id ? <Act class="btn slim warn" onAct={() => drop(f)}>Remove friend</Act> : <button class="btn slim" onClick={() => setConfirm(id)}>Remove</button>}</div>; })}</div>}
-    {sent.length > 0 && <div class="stack"><h2>Sent</h2><div class="list">{sent.map((f) => <div class="row" key={f.addressee}><span class="grow">{nameOf(f.addressee)}</span><Act class="btn slim" onAct={() => drop(f)}>Cancel</Act></div>)}</div></div>}
-    {all && !all.length && <p class="dim">Add friends by the player name they picked.</p>}
-  </div>;
-}
-
-interface Rank { id: string; username: string; games: number; wins: number; avg3: number; t180: number; t140: number; t100: number; hi_out: number; best_leg: number | null }
-export function Rankings({ me }: { me: string }) {
-  const [start, setStart] = useState(0), [who, setWho] = useState<"f" | "a">("f"), [rows, set] = useState<Rank[] | null>(null);
-  useEffect(() => {
-    let live = true;
-    db.rpc("leaderboard", { p_start: start || null, p_friends: who === "f" }).then(({ data, error }) => { if (live) { if (error) toast("Could not load the rankings"); else set(data as Rank[]); } });
-    return () => { live = false; };
-  }, [start, who]);
-  return <div class="page"><h1>Rankings</h1>
-    <div class="stack"><div class="seg">{([["f", "Friends"], ["a", "Everyone"]] as const).map(([v, t]) => <button key={v} aria-pressed={who === v} onClick={() => setWho(v)}>{t}</button>)}</div>
-      <div class="seg">{[0, 501, 301, 101].map((v) => <button key={v} aria-pressed={start === v} onClick={() => setStart(v)}>{v || "All"}</button>)}</div></div>
-    {rows && (rows.length ? <table><thead><tr><th>#</th><th>Player</th><th>Won</th><th>Played</th><th>Average</th></tr></thead>
-      <tbody>{rows.map((r, i) => <tr key={r.id} class={r.id === me ? "me" : ""}><td>{i + 1}</td><td>{r.username}</td><td>{r.wins}</td><td>{r.games}</td><td>{Number(r.avg3).toFixed(1)}</td></tr>)}</tbody></table>
-      : <p class="dim">No finished games here yet.</p>)}
-  </div>;
-}
-
-export function Me({ me, name }: { me: string; name: string }) {
-  const [s, set] = useState<Rank | null | undefined>();
-  useEffect(() => { db.rpc("leaderboard", { p_friends: true }).then(({ data }) => set((data as Rank[] | null)?.find((r) => r.id === me) ?? null)); }, []);
-  const box = (v: unknown, t: string) => <div><b>{String(v)}</b><span>{t}</span></div>;
-  return <div class="page"><h1>{name}</h1>
-    {s ? <div class="statgrid">{box(s.wins, "games won")}{box(s.games, "games played")}{box(Number(s.avg3).toFixed(1), "3-dart average")}
-      {box(s.t180, "180s")}{box(s.t140, "140 or more")}{box(s.t100, "100 or more")}{box(s.hi_out || "–", "highest finish")}{box(s.best_leg ?? "–", "fewest darts in a leg")}</div>
-      : s === null && <p class="dim">Your stats appear after your first finished game.</p>}
-    <button class="btn wide" onClick={() => db.auth.signOut()}>Sign out</button>
-    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee, and on changed photos from <a style="color:inherit" href="https://universe.roboflow.com">Roboflow Universe</a>: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip and jonas-workspace-lm7ia/dart-pose-v6 (all <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p></div>;
 }

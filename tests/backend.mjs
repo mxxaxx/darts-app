@@ -57,6 +57,29 @@ assert.ok((await a.from("game_results").insert({})).error);
 assert.ok((await createClient(URL_, KEY).from("profiles").select()).error);
 const lb = (await a.rpc("leaderboard", { p_start: 101, p_friends: true })).data;
 assert.equal(lb.length, 2); assert.equal(lb[0].username, a.n); assert.equal(Number(lb[0].avg3), 151.5); assert.equal(lb[0].best_leg, 2);
+// ratings: one win between two new players moves both by 20
+assert.deepEqual(lb.map((r) => r.rating), [1020, 980]);
+const rated = async (c, id) => (await c.rpc("game_ratings", { p_game: id })).data;
+const change = await rated(b, g.id); assert.equal(change.length, 2); assert.equal(change.find((r) => r.user_id === b.me).rating_after, 980);
+assert.equal((await rated(x, g.id)).length, 0, "only the players see a game's ratings");
+assert.ok((await createClient(URL_, KEY).rpc("game_ratings", { p_game: g.id })).error);
+for (const f of ["rating", "best_rating", "rated_games"]) assert.ok((await a.from("profiles").update({ [f]: 3000 }).eq("id", a.me)).error, f + " is not writable");
+assert.ok((await a.rpc("rate_game", { p_game: g.id })).error, "players cannot rate a game");
+// games ending at the same moment all count, once each
+const many = await Promise.all(Array.from({ length: 6 }, async (_, i) => {
+  const h = i % 2 ? a : b, o = i % 2 ? b : a, m = await ok(h, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1 } });
+  await ok(o, { op: "join", code: m.code }); await ok(h, { op: "start", id: m.id });
+  await ok(h, { op: "act", id: m.id, action: { type: "endTurn" } }); await ok(o, { op: "act", id: m.id, action: { type: "endTurn" } });
+  return m;
+}));
+await Promise.all(many.map((m) => ok(b, { op: "act", id: m.id, action: { type: "resign" } })));
+const after = (await a.from("profiles").select("id,rating,rated_games").in("id", [a.me, b.me])).data;
+for (const p of after) assert.equal(p.rated_games, 7);
+assert.ok(after.find((p) => p.id === a.me).rating > 1090); assert.equal(after[0].rating + after[1].rating, 2000);
+// resigning before both have thrown changes nothing
+const early = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 1, teamSize: 1 } });
+await ok(b, { op: "join", code: early.code }); await ok(a, { op: "start", id: early.id }); await ok(a, { op: "act", id: early.id, action: { type: "resign" } });
+assert.equal((await rated(a, early.id)).length, 0);
 const [r1, r2] = await Promise.all([ok(a, { op: "rematch", id: g.id }), ok(b, { op: "rematch", id: g.id })]);
 assert.equal(r1.id, r2.id, "both land in the same rematch");
 await new Promise((r) => setTimeout(r, 800));
