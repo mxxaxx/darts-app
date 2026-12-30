@@ -98,6 +98,13 @@ describe('ScorerCore', () => {
     await show(draw(1.1, [A])); core.resetTurn(); await show(draw(1.1, [A])); await show(draw(1.1, [A, B]));
     expect(got).toEqual([0, 0, 1]);
   }, 60000);
+  it('after a heard dart it says so when none shows up, and keeps quiet when one does', async () => {
+    const got: string[] = [], core = new ScorerCore(fakeNet([A, B]), (e) => { if (e === 'dart' || e === 'unseen') got.push(e); });
+    const show = async (im: ReturnType<typeof draw>, n = 40) => { for (let i = 0; i < n; i++) await core.frame(im, im, () => im); };
+    await show(draw(1.1, [])); expect(got).toEqual([]);
+    core.heard(); await show(draw(1.1, [])); expect(got).toEqual(['unseen']);
+    core.heard(); await show(draw(1.1, [A])); expect(got).toEqual(['unseen', 'dart']);
+  }, 60000);
   it('a zoom adds, loses and removes nothing', async () => {
     const { got, core, show } = setup();
     await show(draw(0.9, [])); await show(draw(0.9, [A]));
