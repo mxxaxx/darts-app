@@ -33,6 +33,6 @@ try {
   await a.cam(id, 25, 1); await a.locator(".darts button", { hasText: "25" }).click(); await a.locator(".pad").getByRole("button", { name: "Bull" }).click();
   await b.getByText("from 25 to Bull").waitFor(); await b.tap_("Agree"); await a.getByText("You finished the leg").waitFor(); await a.shot("rated-out"); await a.tap_("Finish leg");
   await a.locator(".change.up", { hasText: "+20" }).waitFor(); await b.locator(".change.down", { hasText: "−20" }).waitFor(); await a.shot("rated-won");
-  await a.goto(base + "#/me"); await a.locator(".rating .big", { hasText: "1020" }).waitFor();
+  await a.goto(base + "#/me"); await a.locator(".lines", { hasText: "1020" }).waitFor();
   assert.deepEqual(errors, []); console.log("rated ok");
 } catch (e) { await a.shot("fail-a"); await b.shot("fail-b"); console.log(errors); throw e; } finally { await browser.close(); }
