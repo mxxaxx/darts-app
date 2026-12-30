@@ -23,6 +23,8 @@ export interface ScorerEvents {
   board: { x: number; y: number; r: number };
   /** darts in the board now, not counting those there when the turn began; looks at whole pictures, whatever was scored; sent again after every scored dart, even if the number is the same */
   count: { seen: number; sure: number };
+  /** a dart was heard (see heard()) but none was found: it may have missed the board */
+  unseen: void;
   /** ms this phone needs per camera frame and per network run, now and then */
   speed: { frame: number; network: number; /** which main network this phone got */ model: 'large' | 'small' };
 }
@@ -31,11 +33,14 @@ export type Emit = <K extends keyof ScorerEvents>(event: K, value: ScorerEvents[
 export const TRACK = 480; // side used for tracking between full looks
 
 /** What a change must look like to count as a dart. Tuned on simulated scenes where nobody throws and on real throws. */
-export const LIMIT = { looks: 3, /** votes needed */ yes: 1.2, /** the same after many pictures that all agree */ least: 0.4, /** enough after two looks */ sure: 3.5, /** off the board */ miss: 2, focus: 0.75, /** mm a flight may seem to slide because the phone moved; a resting phone stays under 4 */ slide: 8 };
+export const LIMIT = { looks: 3, /** votes needed */ yes: 1.2, /** the same after many pictures that all agree */ least: 0.4, /** enough after two looks */ sure: 3.5, /** off the board */ miss: 2, focus: 0.75, /** mm a flight may seem to slide because the phone moved; a resting phone stays under 4 */ slide: 8, /** extra votes needed once it slid further */ turned: 2, /** the count says one dart more: chance from which nothing is taken as background */ grew: 0.6, /** looks a heard dart has to show up, how many of them it gets a bonus, and that bonus in votes */ wait: 12, fresh: 6, heard: 2.5 };
 
 /** Darts land one at a time, so a second one in the same look must be clear in its own right. */
 const throwOf = <T extends { x: number; y: number; score: number }>(t: T[]): T[] =>
   t.filter((p, i) => i === 0 || (p.score > 0.5 && t.slice(0, i).every((q) => Math.hypot(p.x - q.x, p.y - q.y) > 7 || p.score > 0.65)));
+
+/** Chance that `b` counts more darts than `a`. The network stops at three, so a board that was full already says nothing. */
+const more = (a: number[], b: number[]): number => a.reduce((s, p, i) => s + p * b.slice(i + 1).reduce((t, q) => t + q, 0), 0);
 
 export class ScorerCore {
   private mesh = new BoardMesh();
@@ -61,17 +66,21 @@ export class ScorerCore {
   private votes: number[][] = []; // counts from the looks at the present change
   private due = 2; private tally: number[][] = []; private counted = '';
   private refStudy: Board | null = null;
+  private refCount: number[] | null = null; // and how many it counts there
+  private ear = 0; private earFrom = 0; // looks left for a dart that was heard, and the look it can have shown up in first
   private refSeen: Tip[] | null = null; // darts the one-picture model sees in the last settled picture
   /** `run` compares two pictures, `one` looks at a single picture. */
   constructor(run: RunTips, emit: Emit, one: RunBoard | null = null) { this.run = run; this.emit = emit; this.one = one; }
 
   /** Player's turn begins. Darts still in the board become part of the background. */
-  resetTurn(): void { this.epoch++; this.base = this.ref; this.baseCount = null; this.recount(); this.empty = this.tips.length ? null : this.ref; this.tips = []; this.max = 3; this.moved = true; this.still = 0; this.forget(); }
+  resetTurn(): void { this.epoch++; this.ear = 0; this.base = this.ref; this.baseCount = null; this.recount(); this.empty = this.tips.length ? null : this.ref; this.tips = []; this.max = 3; this.moved = true; this.still = 0; this.forget(); }
   /** The app moves the picture itself (zoom). Nothing counts until the board is found again; darts already scored stay scored. */
   cameraMoving(on: boolean): void {
-    this.moving = on; this.epoch++; this.forget();
+    this.moving = on; this.ear = 0; this.epoch++; this.forget();
     if (!on) { this.mesh.jump(); this.fit = null; this.ref = null; this.refSmall = null; this.prev = null; this.status = null; this.rebase = true; this.recount(); this.moved = true; this.still = 0; this.misses = 0; this.recent = []; }
   }
+  /** A dart was heard landing. Until it is found, or some looks have gone by, nothing is taken as background. */
+  heard(): void { if (!this.moving && this.ref && this.tips.length < this.max) { this.ear = LIMIT.wait; this.earFrom = this.looks - 1; } }
   /** One of the darts was not a dart, so the turn has one more to come. */
   expectMore(): void { this.max++; }
   get board(): { H: Mat3; rings: Rings } | null { return this.fit; }
@@ -121,7 +130,7 @@ export class ScorerCore {
     this.still++;
     // Look when the settled board differs from the last scored one, and now and then regardless.
     if (this.still >= 2 && !this.moved && this.refSmall && changedSince(this.refSmall, now) > 0.0007) this.steadyLook += 2;
-    if (this.still < 2 || (!this.moved && ++this.steadyLook < (this.looks ? 1 : this.soft || this.pulled ? 2 : 6))) return;
+    if (this.still < 2 || (!this.moved && ++this.steadyLook < (this.looks || this.ear ? 1 : this.soft || this.pulled ? 2 : 6))) return;
     this.moved = false; this.steadyLook = 0;
     await this.look(grab(), H, now);
   }
@@ -133,6 +142,7 @@ export class ScorerCore {
     this.fit = full;
     const now = flatten(im, full.H), crisp = sharpness(now);
     if (!this.ref) { this.settleOn(now, tiny, crisp); this.base ??= now; if (!this.tips.length) this.empty = now; if (this.rebase) { this.rebase = false; this.setStatus('locked'); } return; }
+    if (this.ear && !--this.ear) this.emit('unseen', undefined);
     const epoch = this.epoch, ref = this.ref, diff = changedSince(ref, now), faint = changedSince(ref, now, 0.04);
     if (diff > 0.22) { this.forget(); return; } // someone is in front of the board
     if (faint < 0.00008 && diff < 0.0006) { this.forget(); this.refSmall = tiny; this.refH = full.H; await this.count(now); return; }
@@ -141,8 +151,13 @@ export class ScorerCore {
     this.skipped = 0;
     // While the camera refocuses the whole picture changes: wait for it, and if it stays that way, start from there.
     const focus = crisp / this.refCrisp;
-    if (full.verdict === 'blurry' || focus < LIMIT.focus || focus > 1 / LIMIT.focus) { this.hyps = []; if (++this.soft >= 6) this.settleOn(now, tiny, crisp); return; }
-    this.soft = 0;
+    let refocused = false;
+    if (full.verdict === 'blurry' || focus < LIMIT.focus || focus > 1 / LIMIT.focus) {
+      if (++this.soft < 6) { this.hyps = []; this.looks = 0; this.votes = []; this.earFrom = -1; return; }
+      // It stays that way. A dart may have landed meanwhile, so ask the count before starting over.
+      if (this.soft === 6 || this.soft > 18) { const g = await this.growth(ref, now); if (epoch !== this.epoch) return; if (!this.ear && (g < LIMIT.grew || this.soft > 18)) { this.settleOn(now, tiny, crisp); return; } }
+      refocused = true;
+    } else this.soft = 0;
 
     // Pulled when every dart is seen to go, or the board looks far more like the empty one than like the last picture.
     const like = this.empty && this.tips.length ? [changedSince(this.empty, now), changedSince(this.empty, ref)] : null;
@@ -155,12 +170,14 @@ export class ScorerCore {
     const lost = gone.filter((t) => t.score > Math.max(0.3, seen?.[0]?.score ?? 0) && this.tips.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 12)).length;
     if (this.tips.length > 0 && (bare || lost >= this.tips.length)) {
       if (++this.pulled < 2) return;
+      this.ear = 0;
       this.tips = []; this.max = 3; this.settleOn(now, tiny, crisp); this.empty = now; this.base = now; this.baseCount = null; this.recount(); this.emit('dartsRemoved', undefined); return;
     }
     this.pulled = 0;
     if (lost) return; // darts are being pulled: wait until the board is clear
-    // The phone itself has moved: darts already in the board now look different, and that is not a throw. Start from here.
-    if (this.refH && flightShift(this.refH, full.H, im) > LIMIT.slide) { this.settleOn(now, tiny, crisp); return; }
+    // The phone itself has moved: darts already in the board now look different, and that is not a throw.
+    // But one may have landed meanwhile, so the change is still judged, with a higher bar.
+    const slid = this.refH ? flightShift(this.refH, full.H, im) : 0, turned = slid > LIMIT.slide;
     if (this.tips.length >= this.max) return; // a turn is three darts; anything else is a hand or a pulled dart
 
     // A dart must be seen in the same place in several separate looks, and be the only thing that changed.
@@ -171,8 +188,9 @@ export class ScorerCore {
     this.looks++;
     // The second model knows nothing about the first one's answer: does it see a dart there now, and did it see one before?
     let here: Tip[] = [];
-    if (this.one && added.length) {
-      this.refSeen ??= readTips((await this.one(ref)).tips, 0.02); const r = await this.one(now); here = readTips(r.tips, 0.02);
+    if (this.one && (added.length || turned)) {
+      if (!this.refSeen || !this.refCount) { const o = await this.one(ref); this.refSeen = readTips(o.tips, 0.02); this.refCount = chances(o.count); }
+      const r = await this.one(now); here = readTips(r.tips, 0.02);
       if (r.count) this.votes.push(chances(r.count));
       if (epoch !== this.epoch) return;
     }
@@ -187,22 +205,30 @@ export class ScorerCore {
     }
     const L = this.looks;
     if (L < 2) return;
+    // One dart more, says the count of whole pictures. It makes us wait and, once the phone has moved, weighs in; it never scores a dart by itself.
+    const grew = this.refCount && this.votes.length ? this.votes.reduce((a, c) => a + more(this.refCount!, c), 0) / this.votes.length : 0;
+    const full3 = !this.refCount || this.refCount[3] > 0.4, g = Math.min(0.95, Math.max(0.05, grew)), bar = turned || refocused ? LIMIT.turned - (full3 ? 0 : 1.2 * Math.log(g / (1 - g))) : 0;
+    const bonus = (first: number) => (this.ear > LIMIT.wait - LIMIT.fresh && first > this.earFrom && full.seen > 0.85 ? LIMIT.heard : 0);
     // Judged from the look where it first showed up; looks without it count as zero.
     const rated = this.hyps.filter((h) => h.last === L).map((h) => {
       const b = { score: h.sum / (L - h.first + 1), undo: h.undo / h.n, away: h.away / h.n, seen: this.one ? h.seen / h.n : undefined, before: this.one ? h.before / h.n : undefined, odd: h.odd / h.n };
-      return { ...b, x: h.x, y: h.y, n: h.n, first: h.first, yes: vote(b) - (Math.hypot(h.x, h.y) > full.rings.doubleOut + 3 ? LIMIT.miss - LIMIT.yes : 0) };
+      return { ...b, x: h.x, y: h.y, n: h.n, first: h.first, yes: vote(b) - bar + bonus(h.first) - (Math.hypot(h.x, h.y) > full.rings.doubleOut + 3 ? LIMIT.miss - LIMIT.yes : 0) };
     }).sort((p, q) => q.yes - p.yes);
-    this.trace?.({ L, diff, faint, focus, rated: rated.slice(0, 3) });
+    this.trace?.({ L, slid, grew, diff, faint, focus, rated: rated.slice(0, 3) });
     const fresh = rated.filter((h) => h.n >= LIMIT.looks ? h.yes > Math.max(LIMIT.least, LIMIT.yes - (h.n - LIMIT.looks) * 0.16) : h.n === 2 && h.yes > LIMIT.sure);
     if (!fresh.length) {
       if (L < LIMIT.looks) return;
       const top = rated.length ? rated[0].yes : -9;
-      if (small && top < -1) { this.quiet = faint; this.forget(); return; }
+      if (this.ear) return; // one was heard: keep looking
+      if (small && top < -1 && !turned && grew < LIMIT.grew) { this.quiet = faint; this.forget(); return; }
       // Something changed for good but it is not a dart (light, a moved phone, a pulled dart nobody threw this turn): accept it.
-      if (L >= LIMIT.looks + (top > 0 ? 6 : top > -2 || changedAway(ref, now, []) > 0.025 ? 5 : 2)) { const votes = this.votes; this.settleOn(now, tiny, crisp); await this.report(votes); }
+      if (rated.some((h) => h.n < LIMIT.looks && h.yes > 0)) return; // the next dart just landed
+      // While the count says there is one more, wait longer: a dart that was once taken as background is never found again.
+      if (L >= LIMIT.looks + (grew > LIMIT.grew ? 9 : top > 0 ? 6 : turned && top < -2 ? 0 : top > -2 || changedAway(ref, now, []) > 0.025 ? 5 : 2)) { const votes = this.votes; this.settleOn(now, tiny, crisp); await this.report(votes); }
       return;
     }
-    const taken = throwOf(fresh).slice(0, this.max - this.tips.length);
+    this.ear = 0;
+    const taken = throwOf(fresh).slice(0, turned ? 1 : this.max - this.tips.length); // old darts have shifted too, so then only the clearest one
     for (const t of taken) {
       this.tips.push({ x: t.x, y: t.y });
       const s = scoreAt(t.x, t.y, full.rings), bed = voteFor(t.x, t.y, Math.max(1.2, full.sigma), full.rings).p;
@@ -215,7 +241,7 @@ export class ScorerCore {
     await this.report(votes);
   }
   /** Take this picture as the board to compare with from here on. */
-  private settleOn(now: Flat, tiny: Flat, crisp: number): void { this.ref = now; this.refH = this.fit?.H ?? null; this.refSeen = null; this.refStudy = null; this.refSmall = tiny; this.refCrisp = crisp; this.quiet = 0; this.recount(); this.forget(); }
+  private settleOn(now: Flat, tiny: Flat, crisp: number): void { this.ref = now; this.refH = this.fit?.H ?? null; this.refSeen = null; this.refCount = null; this.refStudy = null; this.refSmall = tiny; this.refCrisp = crisp; this.quiet = 0; this.recount(); this.forget(); }
   private recount(): void { this.due = 2; this.tally = []; this.counted = ''; }
   /**
    * How many darts are in the board, from two whole settled pictures by the one-picture network, which was trained to
@@ -231,6 +257,13 @@ export class ScorerCore {
     const both = this.tally;
     this.tally = [];
     await this.report(both);
+  }
+  /** Chance that a dart was added between two pictures, by the count alone. */
+  private async growth(ref: Flat, now: Flat): Promise<number> {
+    if (!this.one) return 0;
+    const epoch = this.epoch;
+    if (!this.refCount) { const o = await this.one(ref); if (epoch !== this.epoch) return 0; this.refSeen = readTips(o.tips, 0.02); this.refCount = chances(o.count); }
+    return more(this.refCount, chances((await this.one(now)).count));
   }
   /**
    * Sends the count from the last two pictures given. The looks that judged a dart have counted already, so this is known
