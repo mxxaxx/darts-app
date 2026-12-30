@@ -5,7 +5,7 @@ import type { GameState, Turn } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, nameOf, type Game } from "./api";
 import { Dartboard } from "./dartboard";
 import { review, type Leg } from "./review";
-import { RatingChange } from "./rating";
+import { RatingRow, tooEarly } from "./rating";
 import { Act, Choice, go } from "./ui";
 
 const avg = (points: number, darts: number) => (darts ? ((points / darts) * 3).toFixed(1) : "");
@@ -59,10 +59,10 @@ export function Result({ g, s, me }: { g: Game; s: GameState; me: string }) {
     {/* After a win the board shows the winning dart, after a defeat your own best turn. */}
     <div class={`verdict ${won ? "mine" : "theirs"}`}><Dartboard hits={won ? (double ? [double] : []) : r.best?.darts} />
       <h1><span>{won ? "You" : names}</span> won</h1>
-      <p>{s.legsWon[team]} {s.legsWon[team] === 1 ? "leg" : "legs"} to {s.legsWon[1 - team]} at {s.cfg.start}{s.resigned ? `. ${s.resigned === me ? "You" : nameOf(s.resigned)} resigned` : ""}</p></div>
-    <RatingChange game={g.id} s={s} />
+      <p>{s.legsWon[s.winner!]} {s.legsWon[s.winner!] === 1 ? "leg" : "legs"} to {s.legsWon[1 - s.winner!]} at {s.cfg.start}{s.resigned ? `. ${s.resigned === me ? "You" : nameOf(s.resigned)} resigned` : ""}</p></div>
+    {tooEarly(s) && <p class="dim">This game ended too early to change the ratings.</p>}
     <table class="versus"><thead><tr><th>{side(team)}</th><th /><th>{side(1 - team)}</th></tr></thead>
-      <tbody>{compare(s, team).map(({ what, n }) => <tr key={what}><td>{n[0]}</td><th scope="row">{what}</th><td>{n[1]}</td></tr>)}</tbody></table>
+      <tbody><RatingRow game={g.id} s={s} team={team} />{compare(s, team).map(({ what, n }) => <tr key={what}><td>{n[0]}</td><th scope="row">{what}</th><td>{n[1]}</td></tr>)}</tbody></table>
     <Act class="btn main wide" onAct={async () => {
       const n = await gameOp({ op: "rematch", id: g.id });
       go(`/join/${n.code}`);

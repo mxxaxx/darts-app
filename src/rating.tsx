@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { GameState } from "../supabase/functions/game/engine.ts";
-import { db, nameOf } from "./api";
+import { db } from "./api";
 
 // Elo ratings. The database works them out when a result is saved (supabase/migrations/*_ratings.sql); this only shows them.
 
@@ -20,10 +20,12 @@ export function useRatings(ids: string[]) {
 
 const Change = ({ by }: { by: number }) => <span class={`change ${by < 0 ? "down" : "up"}`}>{by < 0 ? `−${-by}` : `+${by}`}</span>;
 
-/** Everyone's new rating after a finished game. */
-export function RatingChange({ game, s }: { game: string; s: GameState }) {
-  // The server leaves out games that somebody resigned before both sides had thrown.
-  const counts = !!s.cfg.rated && (!s.resigned || s.leg > 1 || s.turns.length > 2);
+/** The server leaves out games that somebody resigned before both sides had thrown. */
+export const tooEarly = (s: GameState) => !!s.cfg.rated && !!s.resigned && s.leg === 1 && s.turns.length <= 2;
+
+/** Everyone's new rating after a finished game, as the first line of the comparison. */
+export function RatingRow({ game, s, team }: { game: string; s: GameState; team: 0 | 1 }) {
+  const counts = !!s.cfg.rated && !tooEarly(s);
   const [rated, set] = useState<{ user_id: string; rating_before: number; rating_after: number }[]>([]);
   useEffect(() => {
     if (!counts) return;
@@ -38,10 +40,9 @@ export function RatingChange({ game, s }: { game: string; s: GameState }) {
     })();
     return () => { live = false; };
   }, [game]);
-  if (!s.cfg.rated) return null;
-  if (!counts) return <p class="dim">This game ended too early to change the ratings.</p>;
   if (!rated.length) return null;
-  return <div class="stack"><h2>Ratings</h2><div class="list">{s.teams.flat().map((p) => {
+  const side = (t: number) => <td>{s.teams[t].map((p) => {
     const r = rated.find((x) => x.user_id === p);
-    return r && <div class="row" key={p}><span class="grow">{nameOf(p)}</span><b>{r.rating_after}</b><Change by={r.rating_after - r.rating_before} /></div>; })}</div></div>;
+    return r && <div key={p}>{r.rating_after}<Change by={r.rating_after - r.rating_before} /></div>; })}</td>;
+  return <tr class="new-rating">{side(team)}<th scope="row">New rating</th>{side(1 - team)}</tr>;
 }
