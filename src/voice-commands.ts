@@ -17,6 +17,8 @@ export interface Around {
   /** Practice alone. In finish practice there are no legs. */
   solo?: boolean;
   finish?: boolean;
+  /** In a practice drill: what to throw at, in words. There the score left means nothing. */
+  aim?: string;
   seen: Seen | null;
   /** The darts were pulled and the turn is about to pass. */
   pulling?: boolean;
@@ -101,7 +103,8 @@ export function command(h: Heard, s: GameState, me: string, mem: Memory, a: Arou
     case "cancel": return a.pulling ? say("Okay, still your turn", { pull: "cancel" }) : ask ? say("Okay") : null;
     case "no": return ask ? say("Okay") : null;
     case "yes": return ask?.kind !== "sure" || !my || wait ? null : ask.what === "turn" ? (cur.out && !a.finish ? say("You finished the leg. Say \"next leg\"") : pass()) : n ? clear() : null;
-    case "left": return say(`${s.left[cur.t]} left`, { left: s.left[cur.t], ask });
+    case "left": if (a.aim) return say(a.aim, { ask });
+      return say(`${s.left[cur.t]} left`, { left: s.left[cur.t], ask });
   }
   // People talk about scores all the time, so a score alone only counts as an answer.
   if (h.kind === "score" && !ask) return null;
