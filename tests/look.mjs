@@ -22,7 +22,10 @@ const past = [41, 38.2, 47, 44.1, 52.6, 49.3, 45, 54.8, 51.2, 58.4].map((v, i) =
 const scenes = {
   signin: { hash: "", out: true }, fresh: { hash: "", alone: true }, badcode: { hash: "#/join/XXXXX", refuse: "No game has that code" }, daily: { hash: "", usual: true, done: [{ id: "g9", teams: [[me], [bo]], players: [me, bo], legs: [1, 2], winner: 1 }], days: [0, 1, 3, 4] }, home: { hash: "", usual: true, games: [row(play([big])), row(null, { id: "g2", host: bo, players: [bo], status: "lobby" })] }, new: { hash: "#/new" }, friends: { hash: "#/friends" }, rankings: { hash: "#/rankings" }, me: { hash: "#/me", past, tall: true }, newme: { hash: "#/me", alone: true }, newrank: { hash: "#/rankings", alone: true }, newfriends: { hash: "#/friends", alone: true }, credits: { hash: "#/credits" },
   player: { hash: `#/player/${bo}`, past: past.filter((x) => x.g.players.includes(bo)), tall: true }, stranger: { hash: "#/player/4", tall: true }, noplayer: { hash: "#/player/9" },
-  practice: { hash: "#/practice" }, lobby: { hash: "#/game/g1", games: [row(null, { status: "lobby", teams: [[me], []], players: [me] })] },
+  practice: { hash: "#/practice" },
+  setup: { hash: "#/practice/game" }, rules: { hash: "#/practice", act: (p) => p.getByText("Bob's 27").click() },
+  ...Object.fromEntries([["bobs27", ["2x1", "0x0", "2x1"]], ["halve", ["1x15", "1x15", "end", "2x16", "0x0", "0x0", "end", "1x3"]], ["121", ["3x20", "1x20", "1x1", "end"]], ["cricket", ["3x20", "1x19"]], ["ladder", ["1x20", "1x20", "0x0", "end"]], ["countup", ["3x20", "3x20", "3x20"]], ["jdc", ["1x10", "2x10", "3x10"]]]
+    .map(([id, darts]) => [`drill-${id}`, { hash: "#/practice/play", drill: { id, darts } }])), lobby: { hash: "#/game/g1", games: [row(null, { status: "lobby", teams: [[me], []], players: [me] })] },
   start: { hash: "#/game/g1", games: [row(play([]))], quick: true },
   mine: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3]]]))] }, theirs: { hash: "#/game/g1", games: [row(play([ton, [T, [5, 1]]]))] },
   finish: { hash: "#/game/g1", games: [row(play([big, ton, big, ton, [[7, 3]]]))] }, over: { hash: "#/game/g1", games: [row(play([ton, ton, [[19, 3], [7, 1], [25, 2]]]))] },
@@ -34,12 +37,16 @@ const scenes = {
 const { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
 const bad = [];
-const jobs = Object.entries(scenes).filter(([n]) => !only || only.includes(n)).flatMap(([n, c]) => [["", {}], ["-small", { viewport: { width: 375, height: 553 } }]].filter(([tag]) => !tag || c.hash.includes("game")).map(([tag, size]) => ({ n, c, tag, size })));
+const jobs = Object.entries(scenes).filter(([n]) => !only || only.includes(n)).flatMap(([n, c]) => [["", {}], ["-small", { viewport: { width: 375, height: 553 } }]].filter(([tag]) => !tag || /game|play/.test(c.hash)).map(([tag, size]) => ({ n, c, tag, size })));
 const work = async ({ n, c, tag, size }) => {
   const ctx = await browser.newContext({ ...phone, ...size, permissions: ["camera"] }), p = await ctx.newPage(); p.setDefaultTimeout(8000);
   p.on("pageerror", (e) => bad.push(`${n}: ${e.message}`));
   if (!c.out) await ctx.addInitScript((s) => { localStorage.setItem("sb-127-auth-token", s); localStorage.setItem("sb-wgiyjgiulywtahjmrzpu-auth-token", s); }, JSON.stringify(session));
   if (c.usual) await ctx.addInitScript(() => localStorage.setItem("cfg", JSON.stringify({ start: 501, doubleOut: true, legsToWin: 2, teamSize: 1 })));
+  if (c.drill) {
+    const state = c.drill.darts.reduce((s, d) => apply(s, me, d === "end" ? { type: "endTurn" } : { type: "dart", s: +d.split("x")[1], m: +d[0], src: "m" }).state, newGame({ ...cfg, start: 1e6, doubleOut: false, legsToWin: 1, solo: true }, [[me], []]));
+    await ctx.addInitScript(([k, v]) => localStorage.setItem(k, v), [`practice.${me}`, JSON.stringify({ current: { setup: { kind: "drill", drill: c.drill.id, start: 501, doubleOut: false, legs: 1, against: "none", level: 0 }, state } })]);
+  }
   await ctx.route(/127\.0\.0\.1:54321|supabase\.co/, (r) => {
     const u = r.request().url(), one = u.includes("id=eq."), games = c.games ?? [];
     const json = u.includes("/profiles") ? (one ? Object.entries(names).filter(([id]) => u.includes(`id=eq.${id}`)).map(([id, username]) => ({ id, username, rating: id === bo ? 1214 : 1187, best_rating: 1231, rated_games: id === "4" ? 0 : 14 })) : Object.entries(names).map(([id, username]) => ({ id, username }))) : u.includes("/user") ? user : u.includes("leaderboard") ? (c.alone ? [] : rank) : u.includes("game_ratings") ? [{ user_id: me, rating_before: 1171, rating_after: 1187 }, { user_id: bo, rating_before: 1080, rating_after: 1064 }] : c.past && u.includes("/game_results") ? c.past.map((x) => x.r) : c.past && u.includes("status=eq.finished") ? c.past.map((x) => x.g)

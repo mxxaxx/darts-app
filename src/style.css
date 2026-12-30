@@ -198,3 +198,12 @@ div.slab { position: relative; padding: 0 !important; } .slab .fill { display: b
 .versus { table-layout: fixed; } .versus tr > :first-child { padding-left: 0; } .versus tr > :last-child { padding-right: 0; } .versus thead th:not(:first-child) { width: 33%; overflow: hidden; text-overflow: ellipsis; text-align: right; } .versus tbody th { text-align: left; font-size: 16px; font-weight: 400; border-top: 1px solid var(--line); }
 .versus td, .versus td:nth-child(2) { text-align: right; font: 600 24px/1.1 var(--num); font-stretch: 72%; color: var(--dim); } .versus td.up { font-weight: 880; color: var(--sisal); }
 .board.empty { width: 210px; margin: 4px auto 10px; } .feet { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; }
+
+/* Practice drills */
+.slab small { display: block; margin-top: 8px; font: 600 14px/1.3 -apple-system, system-ui, sans-serif; }
+.drill { width: 100%; text-align: left; } .drill .board { width: 58px; height: 58px; flex: none; } .drill .b-num, .drill .b-rim { display: none; } .drill .b-hits g { animation: none; }
+.drill .grow > * { display: block; } .drill .best { text-align: right; } .drill .best > * { display: block; } .drill .best b { font: 880 24px/1 var(--num); font-stretch: 64%; }
+.pad .nums button.aim, .pad .wide button.aim { outline: 3px solid var(--amber); outline-offset: -3px; } .pad.d3 .nums button.aim { outline-color: var(--sisal); }
+.game .score.long .n { font-size: 76px; line-height: 1; font-stretch: 78% !important; letter-spacing: 0; } @media (max-height: 600px) { .game .score.long .n { font-size: 58px; } }
+.marks { display: flex; justify-content: space-between; height: 28px; } .marks > div { display: flex; align-items: center; gap: 1px; font: 880 17px/1 var(--num); font-stretch: 62%; } .marks svg { width: 20px; height: 20px; color: var(--amber); } .marks .closed span { opacity: .5; }
+.drill .grow > b { font: 880 21px/1.15 var(--num); font-stretch: 68%; }
