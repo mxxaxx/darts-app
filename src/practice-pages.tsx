@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { setName } from "./api";
-import { Board, useCaller } from "./game";
-import { unlockVoice } from "./media";
+import { Board } from "./game";
 import { bestKey, endCurrent, GHOST, LEVELS, loadBook, LocalGame, ROUNDS, start, summary, type Session, type Setup } from "./practice";
 import { Choice, go, toast, Toggle } from "./ui";
 
@@ -23,7 +22,7 @@ export function PracticeHome({ me }: { me: string }) {
   return <div class="page">
     <div class="row"><h1 class="grow">Practice</h1><button class="btn slim" onClick={() => go("/")}>Back</button></div>
     {book.current && <div class="card row"><div class="grow"><b>{describe(book.current.setup)}</b><div class="dim small">Not finished yet</div></div>
-      <button class="btn slim main" onClick={() => { unlockVoice(); go("/practice/play"); }}>Carry on</button></div>}
+      <button class="btn slim main" onClick={() => go("/practice/play")}>Carry on</button></div>}
     <Choice label="Practise" value={c.kind} options={[["game", "Full game"], ["finish", "Finishes"]]} onPick={(kind) => set({ ...c, kind })} />
     {c.kind === "game" ? <>
       <Choice big label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(n) => set({ ...c, start: n })} />
@@ -35,7 +34,6 @@ export function PracticeHome({ me }: { me: string }) {
       : <div class="stack"><Choice label="Score to finish" value={c.level} options={LEVELS.map((t, i) => [i, t] as [number, string])} onPick={(level) => set({ ...c, level })} />
         <p class="dim small">{ROUNDS} different scores, three darts at each. The last dart has to be a double or the bull.</p></div>}
     <button class="btn main wide" disabled={missing} onClick={() => {
-      unlockVoice();
       localStorage.setItem("practicecfg", JSON.stringify(c));
       start(c, me); go("/practice/play");
     }}>Start practice</button>
@@ -57,7 +55,6 @@ export function PracticeGame({ me }: { me: string }) {
     return saved && new LocalGame(me, saved, () => tick((n) => n + 1), toast);
   }, [me, round]);
   useEffect(() => { if (!g) { location.replace("#/practice"); return; } g.wake(); return () => g.close(); }, [g]);
-  useCaller(g?.saved.state ?? null, me);
   if (!g) return null;
   const { saved } = g, s = saved.state, finish = saved.setup.kind === "finish";
   if (s.winner === null) return <Board live={g} s={s} me={me} solo={{
@@ -71,6 +68,6 @@ export function PracticeGame({ me }: { me: string }) {
     {saved.record && <p class="card"><b>New best leg: {saved.record} darts.</b> Next time you can play against it.</p>}
     {!finish && <div class="statgrid">{box(avg(x.points, x.darts), "3-dart average")}{box(x.bestLeg || "–", "fewest darts in a leg")}{box(x.hiOut || "–", "highest finish")}
       {box(x.t180, "180s")}{box(s.stats[me].t140, "140 or more")}{box(s.stats[me].t100, "100 or more")}</div>}
-    <button class="btn main wide" onClick={() => { unlockVoice(); start(saved.setup, me); again(round + 1); }}>Go again</button>
+    <button class="btn main wide" onClick={() => { start(saved.setup, me); again(round + 1); }}>Go again</button>
     <button class="btn wide" onClick={() => go("/practice")}>Back to practice</button></div>;
 }

@@ -10,13 +10,13 @@ let opened = 0;
 export const liveChannel = (name: string) => db.channel(`${name}:${++opened}`);
 
 export interface Game {
-  id: string; code: string; host: string; cfg: Config; video: boolean;
+  id: string; code: string; host: string; cfg: Config;
   status: "lobby" | "active" | "finished" | "abandoned";
   teams: [string[], string[]]; players: string[]; invited: string[];
   state: GameState | null; version: number; rematch: string | null; updated_at: string;
 }
 export type GameOp =
-  | { op: "create"; cfg: Config; video: boolean; invite: string[] }
+  | { op: "create"; cfg: Config; invite: string[] }
   | { op: "join"; code: string; team?: 0 | 1 }
   | { op: "invite"; id: string; invite: string[] }
   | { op: "act"; id: string; action: Action; aid: string }

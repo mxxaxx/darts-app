@@ -1,12 +1,8 @@
-// Joins the camera scorer, live video and voice caller to a game.
-// The camera is opened once and the same stream feeds the scorer and the video call.
+// Joins the camera scorer to a game.
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type Action, type GameState } from "../supabase/functions/game/engine.ts";
-import { db, type Game } from "./api";
-import { attachVideo, createBoardVideo, supabaseSignal, type BoardVideo, type PeerStatus } from "./modules/board-video/index.ts";
 import type { DartScorer, ScorerEvents } from "./modules/dart-scorer/index.ts";
-import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
 import { mismatch, SURE, usePull, type Pull, type Seen } from "./pull";
 import type { Play } from "./useGame";
@@ -16,22 +12,8 @@ import { createZoomer, SIZE, type Zoomer } from "./zoom";
 const loadScorer = () => import("./modules/dart-scorer/index.ts");
 
 const COUNT_MS = 4000;
-/** Scoring looks at the camera every 110 ms. A phone that cannot keep up sends smaller video, because a missed dart is worse than a rough picture. */
-const videoFor = (v: ScorerEvents["speed"]) => v.model === "small" || v.frame > 110 ? "low" as const : v.frame < 80 ? "normal" as const : null;
 const pref = (k: string, d = true) => (localStorage.getItem(k) ?? (d ? "1" : "0")) === "1";
 const keep = (k: string, v: boolean) => localStorage.setItem(k, v ? "1" : "0");
-export const caller = createVoiceCaller({
-  packUrl: new URL("./voice/", document.baseURI).href,
-  enabled: pref("voice"), mode: pref("eachdart") ? "darts-and-turns" : "turns-only",
-});
-/** iPhone only allows sound after a tap, so this must run first in a tap handler. */
-export const unlockVoice = () => { if (pref("voice")) void caller.unlock(); };
-
-// The private video channel has a fixed name, so a new one waits until the old one has closed.
-let closing: Promise<unknown> = Promise.resolve();
-
-export const announce = (e: CallerEvent) => caller.announce(e);
-
 export interface Media {
   settings: ComponentChildren;
   camOn: boolean;
@@ -40,9 +22,6 @@ export interface Media {
   tip: string;
   tipBad: boolean;
   mine: RefObject<HTMLVideoElement | null>;
-  theirs: MediaStream | null;
-  /** Whether the thrower's picture is really arriving. */
-  watching: boolean;
   scoring: boolean;
   /** Set while a pulled turn counts down to the next player. */
   pull: Pull | null;
@@ -54,18 +33,15 @@ export interface Media {
   zoomer: Zoomer | null;
   /** Zooms so that the board fills the picture. Missing until the board is found. */
   fit?: () => void;
-  /** Why the thrower's video is not showing, if it is not. */
-  videoNote: string;
 }
 
-export function useMedia(row: Game, s: GameState, me: string, live: Play, held = false): Media {
+export function useMedia(s: GameState, me: string, live: Play, held = false): Media {
   const mine = useRef<HTMLVideoElement>(null);
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [camError, setErr] = useState("");
-  const [score, setScore] = useState(pref("camscore")), [say, setSay] = useState(pref("voice")), [each, setEach] = useState(pref("eachdart"));
+  const [score, setScore] = useState(pref("camscore"));
   const [board, setBoard] = useState("loading"), [light, setLight] = useState(""), [frame, setFrame] = useState("");
-  const [remotes, setRemotes] = useState<Record<string, MediaStream | null>>({}), [peers, setPeers] = useState<Record<string, PeerStatus>>({}), [flows, setFlows] = useState<Record<string, boolean>>({}), [waited, setWaited] = useState(false);
-  const scorer = useRef<DartScorer | null>(null), video = useRef<BoardVideo | null>(null), quality = useRef<"normal" | "low">("normal");
+  const scorer = useRef<DartScorer | null>(null);
   const cur = currentTurn(s), turnKey = `${s.leg}.${s.turns.length}`;
   const now = useRef(s); now.current = s;
   const count = useRef<Seen | null>(null);
@@ -83,7 +59,6 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     const t = setTimeout(() => setSettled(true), COUNT_MS);
     return () => clearTimeout(t);
   }, [darts]);
-  const cam = useRef(stream); cam.current = stream;
   const gone = useRef(false);
   const solo = !!s.cfg.solo;
   // Alone you may throw again before the last turn has closed, or while your best leg still throws. Those darts wait for your next turn.
@@ -94,7 +69,6 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   useEffect(() => () => { gone.current = true; }, []);
 
   const openCam = async () => {
-    unlockVoice();
     setErr("");
     try {
       const st = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, ...SIZE } });
@@ -176,7 +150,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
         // None of the darts were scored by the camera, so it does not report them as pulled. Two darts or more, because one can be a mistake.
         else if (v.seen === 0 && most.current && most.current.seen >= 2 && myTurn() && !pulling.current) out();
       });
-      sc.on("speed", (v) => { setSpeed(v); const q = videoFor(v); if (q) quality.current = q; video.current?.setQuality(quality.current); });
+      sc.on("speed", setSpeed);
       const out = () => {
         empty.current = true; early.current = [];
         const n = currentTurn(now.current).darts.length, top = most.current;
@@ -200,39 +174,6 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   // Something that was not a dart does not use up one of the three.
   useEffect(() => { if (cur.p === me && cur.removed?.length) scorer.current?.expectMore(); }, [turnKey, cur.removed?.length]);
 
-  // Live video, over a private channel that only this game's players can join
-  useEffect(() => {
-    if (!row.video) return;
-    let off = false, stop = () => {};
-    closing.then(() => {
-      if (off) return;
-      const ch = db.channel(`game:${row.id}`, { config: { private: true, broadcast: { self: false } } });
-      const v = createBoardVideo({ stream: cam.current, gameId: row.id, selfId: me, signal: supabaseSignal(ch) });
-      v.on("remote", (a) => setRemotes((r) => ({ ...r, [a.playerId]: a.stream })));
-      v.on("status", (a) => setPeers((r) => ({ ...r, [a.playerId]: a.status })));
-      v.on("flow", (a) => setFlows((r) => ({ ...r, [a.playerId]: a.flowing })));
-      v.setThrower(currentTurn(now.current).p);
-      v.setQuality(quality.current);
-      let started = false;
-      ch.subscribe((st) => {
-        if (st !== "SUBSCRIBED" || off || started) return;
-        started = true;
-        v.start().catch((e) => console.warn("video", e));
-      });
-      video.current = v;
-      stop = () => { v.stop(); video.current = null; closing = db.removeChannel(ch).catch(() => {}); };
-    });
-    return () => { off = true; stop(); setRemotes({}); setPeers({}); setFlows({}); };
-  }, [row.id, row.video]);
-  useEffect(() => video.current?.replaceStream(stream), [stream]);
-  useEffect(() => {
-    video.current?.setThrower(cur.p);
-    // A picture takes a moment to start, so do not call the camera off straight away.
-    setWaited(false);
-    const t = setTimeout(() => setWaited(true), 3000);
-    return () => clearTimeout(t);
-  }, [cur.p]);
-
   const scoring = !!stream && score && board !== "failed";
   const wrong = pull ? pullWrong : scoring && settled && cur.p === me ? mismatch(s, seen) : "";
   const tip = !scoring ? "" : board === "loading" ? "Loading camera scoring. The first time takes a moment" : zooming ? "Zooming" : light || frame || (board === "locked" ? "Board found. Throw when ready" : board === "lost" ? "Lost the board. Point the phone back at it" : "Looking for the board");
@@ -249,22 +190,16 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     pull, seen, wrong,
     zoom, zoomer, fit,
     camOn: !!stream, camError, openCam, tip, tipBad: !!(light || frame) || board === "lost", mine,
-    theirs: cur.p === me ? null : remotes[cur.p] ?? null, scoring,
-    watching: cur.p !== me && !!remotes[cur.p] && !!flows[cur.p],
-    videoNote: !row.video || cur.p === me ? "" : peers[cur.p] === "unavailable" ? "Video cannot connect. Scores still update" : peers[cur.p] === "connected" && waited ? "Their camera is off" : "Connecting video…",
+    scoring,
     settings: <div>
       <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>
       {score && speed && <p class="small dim">Camera speed on this phone: {speed.frame} ms a picture, {speed.network} ms a dart check, {speed.model} model</p>}
-      <Toggle on={say} set={(v) => { keep("voice", v); setSay(v); if (v) void caller.unlock(); caller.setEnabled(v); }}>Voice caller</Toggle>
-      {say && <Toggle on={each} set={(v) => { keep("eachdart", v); setEach(v); caller.setMode(v ? "darts-and-turns" : "turns-only"); }}>Call every dart</Toggle>}
       {stream && <button class="btn slim" onClick={() => setStream(null)}>Turn off the camera</button>}</div>,
   };
 }
 
-/** Your own camera on your turn, the thrower's video otherwise. The own video stays mounted because scoring reads it. */
+/** Your own camera on your turn. The video stays mounted because scoring reads it. */
 export function MediaView({ m, my, big, wanted }: { m: Media; my: boolean; big: boolean; wanted: boolean }) {
-  const far = useRef<HTMLVideoElement>(null);
-  useEffect(() => { if (far.current) attachVideo(far.current, m.theirs); }, [m.theirs]);
   const show = m.camOn && my && big;
   const touches = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef<{ gap: number; zoom: number } | null>(null);
   const gap = () => { const [a, b] = [...touches.current.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -288,7 +223,6 @@ export function MediaView({ m, my, big, wanted }: { m: Media; my: boolean; big: 
         <button aria-label="Zoom in" disabled={m.zoom >= m.zoomer.max} onClick={() => m.zoomer!.set(m.zoom * 1.25)}>+</button>
         {m.fit && <button class="fit" onClick={m.fit}>Fit board</button>}</div>}
       {show && m.tip && <div class={`tip ${m.tipBad ? "bad" : ""}`} aria-live="polite">{m.tip}</div>}</div>
-    {m.theirs && <div class={m.watching ? "media big" : "media off"}><video ref={far} muted playsInline autoplay /></div>}
     {!m.camOn && wanted && <Act class="btn slim wide" onAct={m.openCam}>{m.camError ? "Try the camera again" : "Turn on the camera"}</Act>}
     {m.camError && <p class="err small">{m.camError}</p>}
   </>;
