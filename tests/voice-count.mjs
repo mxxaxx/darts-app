@@ -16,7 +16,7 @@ async function run(name, talk, counted, done) {
   await ctx.route(/127\.0\.0\.1:54321|supabase\.co/, (r) => { const u = r.request().url(); return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, json: u.includes("/profiles") ? { id, username: "malik" } : u.includes("/user") ? user : [] }); });
   const tap = (t) => p.getByRole("button", { name: t, exact: true }).click(), mic = () => p.getByRole("button", { name: "Turn voice control on" }).click();
   try {
-    await p.goto(base); await tap("Practice alone"); await tap("501"); await tap("Nobody"); await tap("Start practice");
+    await p.goto(base); await tap("Practice alone"); await tap("Change the game"); await tap("501"); await tap("Nobody"); await tap("Start practice");
     if (!counted) await mic();
     await tap("Turn on the camera");
     const t0 = Date.now(), log = (x) => console.log(name, `${((Date.now() - t0) / 1000).toFixed(1)}s`, x);

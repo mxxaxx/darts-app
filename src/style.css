@@ -173,3 +173,12 @@ div.slab { position: relative; padding: 0 !important; } .slab .fill { display: b
 .run span { font-weight: 600; line-height: 1.2; } .run small, .last small { display: block; margin-top: 3px; font-size: 14px; font-weight: 400; color: var(--dim); }
 .run ol { margin: 0; padding: 0; list-style: none; display: flex; gap: 3px; flex: none; } .run li { width: 17px; padding-top: 24px; text-align: center; font-size: 12px; color: var(--dim); background: linear-gradient(var(--line), var(--line)) top / 100% 20px no-repeat; } .run li.hit { background-image: linear-gradient(var(--sisal), var(--sisal)); color: var(--sisal); }
 .last { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-weight: 600; } .plain { color: var(--sisal); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--dim); }
+
+/* Practice drills */
+.drill { width: 100%; text-align: left; } .drill .board { width: 58px; height: 58px; flex: none; } .drill .b-num, .drill .b-rim { display: none; } .drill .b-hits g { animation: none; }
+.drill .grow > * { display: block; } .drill .best { text-align: right; } .drill .best > * { display: block; } .drill .best b { font: 880 24px/1 var(--num); font-stretch: 64%; }
+.pad .nums button.aim, .pad .wide button.aim { outline: 3px solid var(--amber); outline-offset: -3px; } .pad.d3 .nums button.aim { outline-color: var(--sisal); }
+.game .score.long .n { font-size: 76px; line-height: 1; font-stretch: 78% !important; letter-spacing: 0; } @media (max-height: 600px) { .game .score.long .n { font-size: 58px; } }
+.marks { display: flex; justify-content: space-between; height: 28px; } .marks > div { display: flex; align-items: center; gap: 1px; font: 880 17px/1 var(--num); font-stretch: 62%; } .marks svg { width: 20px; height: 20px; color: var(--amber); } .marks .closed span { opacity: .5; }
+.lines { margin: 0; } .lines div { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); } .lines div:last-child { border: 0; } .lines dd { margin: 0; font: 880 26px/1 var(--num); font-stretch: 64%; }
+.drill .grow > b { font: 880 21px/1.15 var(--num); font-stretch: 68%; }

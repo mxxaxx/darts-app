@@ -10,7 +10,7 @@ const user = async (n) => {
 };
 const [a, b, c, d] = await Promise.all(["a11", "b22", "c33", "d44"].map(user)), who = Object.fromEntries([a, b, c, d].map((x) => [x.me, x]));
 const ok = async (x, body) => { const r = await call(x, "game", body); assert.ok(r.game, r.error); return r.game; };
-let g = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 2, teamSize: 2 }, video: false });
+let g = await ok(a, { op: "create", cfg: { start: 101, legsToWin: 2, teamSize: 2 } });
 // three join at the same moment and nobody is lost
 await Promise.all([b, c, d].map((x) => ok(x, { op: "join", code: g.code })));
 g = await ok(a, { op: "start", id: g.id });

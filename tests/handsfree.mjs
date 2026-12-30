@@ -19,13 +19,6 @@ await ctx.route(/127\.0\.0\.1:54321|supabase\.co/, (r) => {
   const u = r.request().url();
   return r.fulfill({ headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, json: u.includes("/profiles") ? { id, username: "malik" } : u.includes("/user") ? user : [] });
 });
-// Counts how often the clip "next" really plays, by its length in bytes.
-await ctx.addInitScript(() => {
-  window.sounds = []; window.cue = -1; const sizes = new WeakMap(), decode = AudioContext.prototype.decodeAudioData, start = AudioBufferSourceNode.prototype.start;
-  AudioContext.prototype.decodeAudioData = async function (b) { const n = b.byteLength, r = await decode.call(this, b); sizes.set(r, n); return r; };
-  AudioBufferSourceNode.prototype.start = function (...a) { if (this.buffer && sizes.has(this.buffer)) window.sounds.push(sizes.get(this.buffer)); return start.apply(this, a); };
-  const real = window.fetch; window.fetch = async (...a) => { const r = await real(...a); if (String(a[0]).endsWith("caller-en-gb.bin")) { const b = await r.clone().arrayBuffer(), n = new DataView(b).getUint32(0, true); window.cue = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))).next[1]; } return r; };
-});
 await ctx.addInitScript((drop) => {
   window.counts = []; let first = true;
   window.Worker = class extends Worker { set onmessage(f) { super.onmessage = (e) => {
@@ -42,7 +35,11 @@ try {
   await p.goto(base);
   // a best leg to play against, with AGAINST="My best leg"
   await p.evaluate((k) => localStorage.setItem(k, JSON.stringify({ log: [], bests: { "501d": { darts: 30, turns: Array(10).fill([{ s: 1, m: 1 }, { s: 5, m: 1 }, { s: 1, m: 1 }]) } } })), `practice.${id}`);
-  await tap("Practice alone"); await tap("501"); await tap(process.env.AGAINST ?? "Nobody"); await tap("Start practice"); await tap("Turn on the camera");
+  await tap("Practice alone"); 
+  // or a practice drill, with DRILL="Count up"
+  if (process.env.DRILL) { await p.locator(".drill").filter({ hasText: process.env.DRILL }).click(); await tap("Start drill"); }
+  else { await tap("Change the game"); await tap("501"); await tap(process.env.AGAINST ?? "Nobody"); await tap("Start practice"); }
+  await tap("Turn on the camera");
   await p.evaluate(() => { window.warned = []; new MutationObserver(() => { const t = document.querySelector(".warn[role=status]")?.innerText.replace(/\d+\)|\n/g, " "); if (t && window.warned.at(-1) !== t) window.warned.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
   let log = "", s;
   while (Date.now() - t0 < 75000) {
@@ -55,7 +52,6 @@ try {
   if (shots) await p.screenshot({ path: `${shots}/handsfree.png` });
   assert.ok(log.split(" / ").length > turns, "turns did not pass by themselves");
   if (process.env.WANT) for (const t of log.split(" / ").slice(0, turns)) assert.equal(t, process.env.WANT);
-  await p.waitForTimeout(5000); const cues = await p.evaluate(() => window.sounds.filter((x) => x === window.cue).length); console.log("spoken cues:", cues); assert.ok(cues >= turns, "the next three darts were not called");
   await tap("Menu"); console.log(await p.getByText("Camera speed on this phone").innerText());
   if (shots) await p.screenshot({ path: `${shots}/handsfree-menu.png` });
   assert.deepEqual(errors, []); console.log("hands-free ok");

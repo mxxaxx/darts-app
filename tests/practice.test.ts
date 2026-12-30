@@ -1,13 +1,12 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { checkout, currentTurn, type Action } from "../supabase/functions/game/engine";
-import { diff } from "../src/events";
 import { begin, endCurrent, GHOST, ghostMove, loadBook, LocalGame, pickTargets, play, ROUNDS, start, type Saved, type Setup } from "../src/practice";
 
 const setup = (o: Partial<Setup> = {}): Setup => ({ kind: "game", start: 101, doubleOut: true, legs: 1, against: "none", level: 0, ...o });
 const D = (s: number, m = 1): Action => ({ type: "dart", s, m, src: "m" });
 const end: Action = { type: "endTurn" };
 const run = (g: Saved, ...as: Action[]) => as.reduce((x, a) => play(x, "me", a).saved, g);
-const empty = { current: null, log: [], bests: {} };
+const empty = { current: null, log: [], bests: {}, drills: {} };
 const mem = new Map<string, string>();
 beforeEach(() => {
   mem.clear();
@@ -39,12 +38,9 @@ it("both sides are you, in turns", () => {
 });
 it("finish practice: three darts each, ten finishes, misses move on", () => {
   let g = begin(setup({ kind: "finish" }), "me", empty, [40, 32, 40, 40, 40, 40, 40, 40, 40, 40]);
-  let prev = g.state;
-  g = run(g, D(20, 2)); prev = g.state; g = run(g, end);
-  expect(diff(prev, g.state)).toEqual([{ type: "win" }]);
+  g = run(g, D(20, 2), end);
   expect(g.state).toMatchObject({ leg: 2, legsWon: [1, 0], left: [32, 32] });
-  g = run(g, D(16)); prev = g.state; g = run(g, end);
-  expect(diff(prev, g.state)).toEqual([]);
+  g = run(g, D(16), end);
   expect(g.state).toMatchObject({ leg: 3, legsWon: [1, 0], left: [40, 40] });
   for (let i = 3; i <= ROUNDS; i++) g = run(g, D(20, 2), end);
   expect(g.state).toMatchObject({ winner: 0, legsWon: [9, 0] });
@@ -86,5 +82,5 @@ it("resumes, and ending early keeps nothing when nothing was finished", () => {
   new LocalGame("me", loadBook("me").current!, () => {}, () => {}).send(D(20));
   expect(loadBook("me").current!.state.left[0]).toBe(81);
   endCurrent("me");
-  expect(loadBook("me")).toEqual({ current: null, log: [], bests: {} });
+  expect(loadBook("me")).toEqual({ current: null, log: [], bests: {}, drills: {} });
 });

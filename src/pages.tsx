@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, setName, type Game } from "./api";
 import { Dartboard, T20 } from "./dartboard";
-import { unlockVoice } from "./media";
 import { loadBook } from "./practice";
 import { streak, weekday } from "./streak";
 import { Act, Avatar, Choice, go, toast, Toggle } from "./ui";
@@ -23,11 +22,10 @@ export function useFriends(me: string) {
 export function FriendPicker({ ids, picked, set }: { ids: string[]; picked: string[]; set: (v: string[]) => void }) {
   return <div class="list">{ids.map((id) => <Toggle key={id} on={picked.includes(id)} set={(v) => set(v ? [...picked, id] : picked.filter((x) => x !== id))}>{nameOf(id)}</Toggle>)}</div>;
 }
-const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2 v 2" : "1 v 1"}, first to ${c.legsToWin}`;
+const describe = (c: Config) => `${c.start}, ${c.teamSize === 2 ? "2\u00a0v\u00a02" : "1\u00a0v\u00a01"}, first to ${c.legsToWin}`;
 
 /** The game you usually play, or null before your first one. */
 const usual = (): Config | null => { try { const c = localStorage.getItem("cfg"); return c ? { start: 501, doubleOut: true, legsToWin: 1, teamSize: 1, ...JSON.parse(c) } : null; } catch { return null; } };
-const withVideo = () => localStorage.getItem("video") === "1";
 
 interface Last { id: string; won: boolean; foes: string; legs: [number, number] }
 /** What the start screen knows about earlier days. It is kept on the phone, so nothing jumps around when the screen opens. */
@@ -94,7 +92,7 @@ export function Home({ me }: { me: string }) {
   const mine = games?.filter((g) => g.players.includes(me)) ?? [];
   const asks = games?.filter((g) => !g.players.includes(me) && g.status === "lobby") ?? [];
   const create = async (c: Config, invite: string[]) => {
-    const g = await gameOp({ op: "create", cfg: c, video: withVideo(), invite });
+    const g = await gameOp({ op: "create", cfg: c, invite });
     go(`/game/${g.id}`);
   };
   const run = streak([...past.days, ...book.log.map((x) => x.at)]);
@@ -104,18 +102,18 @@ export function Home({ me }: { me: string }) {
       {asks.map((g) => <div class="call row" key={g.id}><Avatar id={g.host} name={nameOf(g.host)} />
         <div class="grow"><b>{nameOf(g.host)}</b><div class="small">wants to play {describe(g.cfg)}</div></div>
         <Act class="btn slim" onAct={async () => { await gameOp({ op: "decline", id: g.id }); load(); }}>No</Act>
-        <button class="btn slim main" onClick={() => { unlockVoice(); go(`/join/${g.code}`); }}>Join</button></div>)}
+        <button class="btn slim main" onClick={() => go(`/join/${g.code}`)}>Join</button></div>)}
       {mine.map((g) => { const foes = g.players.filter((p) => p !== me); return <a key={g.id} href={`#/game/${g.id}`} class="call row">
         {foes[0] && <Avatar id={foes[0]} name={nameOf(foes[0])} />}
         <div class="grow"><b>{foes.map(nameOf).join(", ") || "Waiting for players"}</b><div class="small">{describe(g.cfg)}</div></div>
         <span class="btn slim main">{g.status === "active" ? "Resume" : "Open"}</span></a>; })}</div>}
     <div class="stack">
       <div class="slab red">
-        {cfg ? <><Act class="fill" onAct={() => { unlockVoice(); return create(cfg, []); }}>New game<small>{describe(cfg)}</small></Act><button class="alter" onClick={() => go("/new")}>Change</button></>
+        {cfg ? <><Act class="fill" onAct={() => create(cfg, [])}>New game<small>{describe(cfg)}</small></Act><button class="alter" onClick={() => go("/new")}>Change</button></>
           : <button class="fill" onClick={() => go("/new")}>New game</button>}</div>
       <button class="slab green" aria-label="Practice alone" onClick={() => go("/practice")}>Practice alone{book.current && <small>Carry on where you stopped</small>}</button></div>
     {past.friends && (past.friends.length ? <div class="stack"><h2>Challenge a friend to {(cfg ?? { start: 501 }).start}</h2><div class="mates">
-      {past.friends.slice(0, past.friends.length > 4 ? 3 : 4).map((f) => <Act key={f.id} class="" onAct={() => { unlockVoice(); return create({ ...(cfg ?? { start: 501, doubleOut: true, legsToWin: 1 }), teamSize: 1 }, [f.id]); }}><Avatar id={f.id} name={f.name} size={58} /><span>{f.name}</span></Act>)}
+      {past.friends.slice(0, past.friends.length > 4 ? 3 : 4).map((f) => <Act key={f.id} class="" onAct={() => create({ ...(cfg ?? { start: 501, doubleOut: true, legsToWin: 1 }), teamSize: 1 }, [f.id])}><Avatar id={f.id} name={f.name} size={58} /><span>{f.name}</span></Act>)}
       {past.friends.length > 4 && <button onClick={() => go("/friends")}><i>{past.friends.length - 3}</i><span>more</span></button>}</div></div>
       : <p class="dim">Play somebody once by sending the game code, or <a class="plain" href="#/friends">add a friend</a> to challenge them from here.</p>)}
     {run.count > 0 && <div class="run"><div><b>{run.count}</b><span>{run.count === 1 ? "day in your streak" : "days in your streak"}<small>{run.last ? "Throw today or it ends tonight" : "Two days off are fine"}</small></span></div>
@@ -127,7 +125,6 @@ export function Home({ me }: { me: string }) {
 
 export function NewGame({ me }: { me: string }) {
   const [c, set] = useState<Config>(() => usual() ?? { start: 501, doubleOut: true, legsToWin: 1, teamSize: 1 });
-  const [video, setVideo] = useState(withVideo);
   const [picked, pick] = useState<string[]>([]);
   const { friends } = useFriends(me);
   return <div class="page">
@@ -135,13 +132,11 @@ export function NewGame({ me }: { me: string }) {
     <Choice big quiet label="Game" value={c.start} options={[[501, "501"], [301, "301"], [101, "101"]]} onPick={(start) => set({ ...c, start })} />
     <Choice quiet label="Players" value={c.teamSize} options={[[1, "1 v 1"], [2, "2 v 2"]]} onPick={(teamSize) => set({ ...c, teamSize })} />
     <Choice label="Legs needed to win" value={c.legsToWin} options={[[1, "1"], [2, "2"], [3, "3"], [5, "5"]]} onPick={(legsToWin) => set({ ...c, legsToWin })} />
-    <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle>
-      <Toggle on={video} set={setVideo}>Live video of the board</Toggle>
-      {video && <p class="dim small">Only the person throwing is shown, without sound. Phones connect directly, so players could see each other's IP address.</p>}</div>
+    <div><Toggle on={c.doubleOut} set={(doubleOut) => set({ ...c, doubleOut })}>Finish on a double</Toggle></div>
     {friends.length > 0 && <div class="stack"><h2>Invite friends</h2><FriendPicker ids={friends} picked={picked} set={pick} /></div>}
     <Act class="btn main wide" onAct={async () => {
-      localStorage.setItem("cfg", JSON.stringify(c)); localStorage.setItem("video", video ? "1" : "0");
-      const g = await gameOp({ op: "create", cfg: c, video, invite: picked });
+      localStorage.setItem("cfg", JSON.stringify(c));
+      const g = await gameOp({ op: "create", cfg: c, invite: picked });
       location.replace(`#/game/${g.id}`);
     }}>Create game</Act></div>;
 }
@@ -194,5 +189,5 @@ export function Me({ me, name }: { me: string; name: string }) {
       {box(s.t180, "180s")}{box(s.t140, "140 or more")}{box(s.t100, "100 or more")}{box(s.hi_out || "–", "highest finish")}{box(s.best_leg ?? "–", "fewest darts in a leg")}</div>
       : s === null && <p class="dim">Your stats appear after your first finished game.</p>}
     <button class="btn wide" onClick={() => db.auth.signOut()}>Sign out</button>
-    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee, and on changed photos from <a style="color:inherit" href="https://universe.roboflow.com">Roboflow Universe</a>: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip and jonas-workspace-lm7ia/dart-pose-v6 (all <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Caller voice made with Kokoro-82M.</p></div>;
+    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee, and on changed photos from <a style="color:inherit" href="https://universe.roboflow.com">Roboflow Universe</a>: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip and jonas-workspace-lm7ia/dart-pose-v6 (all <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</p></div>;
 }
