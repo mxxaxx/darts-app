@@ -35,7 +35,11 @@ try {
   await p.goto(base);
   // a best leg to play against, with AGAINST="My best leg"
   await p.evaluate((k) => localStorage.setItem(k, JSON.stringify({ log: [], bests: { "501d": { darts: 30, turns: Array(10).fill([{ s: 1, m: 1 }, { s: 5, m: 1 }, { s: 1, m: 1 }]) } } })), `practice.${id}`);
-  await tap("Practice alone"); await tap("501"); await tap(process.env.AGAINST ?? "Nobody"); await tap("Start practice"); await tap("Turn on the camera");
+  await tap("Practice alone"); 
+  // or a practice drill, with DRILL="Count up"
+  if (process.env.DRILL) { await p.locator(".drill").filter({ hasText: process.env.DRILL }).click(); await tap("Start drill"); }
+  else { await tap("Change the game"); await tap("501"); await tap(process.env.AGAINST ?? "Nobody"); await tap("Start practice"); }
+  await tap("Turn on the camera");
   await p.evaluate(() => { window.warned = []; new MutationObserver(() => { const t = document.querySelector(".warn[role=status]")?.innerText.replace(/\d+\)|\n/g, " "); if (t && window.warned.at(-1) !== t) window.warned.push(t); }).observe(document.body, { subtree: true, childList: true, characterData: true }); });
   let log = "", s;
   while (Date.now() - t0 < 75000) {
