@@ -80,8 +80,8 @@ export class ScorerCore {
     this.moving = on; this.ear = 0; this.epoch++; this.forget();
     if (!on) { this.mesh.jump(); this.fit = null; this.ref = null; this.refSmall = null; this.prev = null; this.status = null; this.rebase = true; this.recount(); this.moved = true; this.still = 0; this.misses = 0; this.recent = []; }
   }
-  /** A dart was heard landing. Until it is found, or some looks have gone by, nothing is taken as background. Only a `clear` sound leads to 'unseen'. */
-  heard(clear = true): void { if (!this.moving && this.ref && this.tips.length < this.max) { this.clear = clear || (this.ear > 0 && this.clear); this.ear = LIMIT.wait; this.earFrom = this.looks - 1; } }
+  /** A dart was heard landing. Until it is found, or some looks have gone by, nothing is taken as background. Only a `clear` sound leads to 'unseen', at once when the next one is heard halfway. */
+  heard(clear = true): void { if (!this.moving && this.ref && this.tips.length < this.max) { if (this.clear && this.ear > 0 && this.ear <= LIMIT.wait / 2) { this.clear = false; this.emit('unseen', undefined); } this.clear = clear || (this.ear > 0 && this.clear); this.ear = LIMIT.wait; this.earFrom = this.looks - 1; } }
   /** One of the darts was not a dart, so the turn has one more to come. */
   expectMore(): void { this.max++; }
   get board(): { H: Mat3; rings: Rings } | null { return this.fit; }
@@ -153,6 +153,8 @@ export class ScorerCore {
     // While the camera refocuses the whole picture changes: wait for it, and if it stays that way, start from there.
     const focus = crisp / this.refCrisp;
     let refocused = false;
+    // The camera was still focusing when the last picture was taken, and nothing has landed since: go on from the sharp one.
+    if (full.verdict === 'ok' && focus > 1.15 && diff < 0.0003 && !this.ear) { this.settleOn(now, tiny, crisp); return; }
     if (full.verdict === 'blurry' || focus < LIMIT.focus || focus > 1 / LIMIT.focus) {
       if (++this.soft < 6) { this.hyps = []; this.looks = 0; this.votes = []; this.earFrom = -1; return; }
       // It stays that way. A dart may have landed meanwhile, so ask the count before starting over.
@@ -212,13 +214,14 @@ export class ScorerCore {
     const grew = this.refCount && this.votes.length ? this.votes.reduce((a, c) => a + more(this.refCount!, c), 0) / this.votes.length : 0;
     const full3 = !this.refCount || this.refCount[3] > 0.4, g = Math.min(0.95, Math.max(0.05, grew)), bar = turned || refocused ? LIMIT.turned - (full3 ? 0 : 1.2 * Math.log(g / (1 - g))) : 0;
     const bonus = (first: number) => (this.ear > LIMIT.wait - LIMIT.fresh && first > this.earFrom && full.seen > 0.85 ? LIMIT.heard : 0);
+    // After a refocus, a change all over the board is only the picture getting sharper or softer.
     // Judged from the look where it first showed up; looks without it count as zero.
     const rated = this.hyps.filter((h) => h.last === L).map((h) => {
       const b = { score: h.sum / (L - h.first + 1), undo: h.undo / h.n, away: h.away / h.n, seen: this.one ? h.seen / h.n : undefined, before: this.one ? h.before / h.n : undefined, odd: h.odd / h.n };
-      return { ...b, x: h.x, y: h.y, n: h.n, first: h.first, yes: vote(b) - bar + bonus(h.first) - (Math.hypot(h.x, h.y) > full.rings.doubleOut + 3 ? LIMIT.miss - LIMIT.yes : 0) };
+      return { ...b, x: h.x, y: h.y, n: h.n, first: h.first, yes: vote(b) - bar - (refocused && b.away > 0.1 ? 5 : 0) + bonus(h.first) - (Math.hypot(h.x, h.y) > full.rings.doubleOut + 3 ? LIMIT.miss - LIMIT.yes : 0) };
     }).sort((p, q) => q.yes - p.yes);
     this.trace?.({ L, slid, grew, diff, faint, focus, rated: rated.slice(0, 3) });
-    const fresh = rated.filter((h) => h.n >= LIMIT.looks ? h.yes > Math.max(LIMIT.least, LIMIT.yes - (h.n - LIMIT.looks) * 0.16) : h.n === 2 && !turned && h.yes > LIMIT.sure).filter(() => !drifting);
+    const fresh = rated.filter((h) => h.n >= LIMIT.looks ? h.yes > Math.max(LIMIT.least, LIMIT.yes - (h.n - LIMIT.looks) * 0.16) : h.n === 2 && !turned && !refocused && h.yes > LIMIT.sure).filter(() => !drifting);
     if (!fresh.length) {
       if (L < LIMIT.looks) return;
       const top = rated.length ? rated[0].yes : -9;

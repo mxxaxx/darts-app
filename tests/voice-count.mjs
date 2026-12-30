@@ -1,6 +1,6 @@
 // "No darts" is checked against the darts the camera counts. Needs `npm run dev`. See voice.mjs for the sign-in.
 // CLIP (.mjpeg, 30 fps) shows an empty board and then one dart that stays. ASK is a WAV that says "no darts", "yes", "undo"; QUICK says "no darts" every few seconds.
-// All three are in the project files: modules/test/count.
+// All three are in the project files: modules/test/count (one-clean.mjpeg; one.mjpeg shows a second dart for a moment).
 import { chromium, devices } from "playwright";
 import assert from "node:assert/strict";
 const base = process.env.APP_URL ?? "http://localhost:5173/", shots = process.env.SHOTS, { defaultBrowserType: _, ...phone } = devices["iPhone 13"];
