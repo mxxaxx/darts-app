@@ -13,18 +13,18 @@ import { announce, MediaView, unlockVoice, useMedia } from "./media";
 import { MicButton, useVoice } from "./voice";
 
 /** Voice: say what changed since the last state. It sits above the board so that the winning leg is called too. */
-export function useCaller(s: GameState | null) {
+export function useCaller(s: GameState | null, me: string) {
   const prev = useRef<GameState | null>(null);
   useEffect(() => {
     // The replay of your best leg throws fast, so only its totals are called.
-    diff(prev.current, s).filter((e) => e.type !== "dart" || currentTurn(s!).p !== GHOST).forEach(announce);
+    diff(prev.current, s, me).filter((e) => e.type !== "dart" || currentTurn(s!).p !== GHOST).forEach(announce);
     prev.current = s;
   });
 }
 
 export function GameScreen({ id, me }: { id: string; me: string }) {
   const g = useGame(id, me, toast), s = g.view();
-  useCaller(s);
+  useCaller(s, me);
   if (g.error) return <div class="page"><h1>{g.error}</h1><button class="btn" onClick={() => go("/")}>Back to Play</button></div>;
   if (!g.row) return <div class="page"><p class="dim">Loading…</p></div>;
   if (g.row.status === "abandoned") return <div class="page"><h1>This game was ended</h1><p class="dim">It does not count for anyone.</p><button class="btn" onClick={() => go("/")}>Back to Play</button></div>;
@@ -117,7 +117,7 @@ export function Board({ live, s, me, solo }: { live: Play; s: GameState; me: str
       <div class="legs">{!finish && <span>Legs {s.legsWon[t]}</span>}{solo && !finish && <span>Darts {s.turns.reduce((n, x) => n + (x.t === t ? x.darts.length : 0), 0)}</span>}</div></div>)}</div>
     <MediaView m={media} my={my} big={camera} wanted />
     {media.wrong && !media.pull && <p class="warn" role="status">{media.wrong}</p>}
-    {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.darts.length < 3 && !cur.bust ? `Only ${cur.darts.length} scored, so the rest count as missed` : "")}</span>
+    {media.pull && <div class="warn row" role="status"><span class="grow">Darts out. {media.wrong || (cur.out ? finish ? "You got it" : "Leg finished" : cur.darts.length < 3 && !cur.bust ? `Only ${cur.darts.length} scored, so the rest count as missed` : "")}</span>
       <button class="btn slim" onClick={media.pull.cancel}>Not yet</button><button class="btn slim main" disabled={!!p} onClick={media.pull.now}>{media.pull.held ? "Next" : `Next (${media.pull.left})`}</button></div>}
     <div class="darts">{[0, 1, 2].map((i) => <DartBox key={i} d={cur.darts[i]} sel={sel === i} onClick={my && canFix && (cur.darts[i] || (media.scoring && !byHand && !s.turnOver)) ? () => setSel(sel === i ? null : i) : undefined} />)}
       <div class="dart sum">{cur.bust ? "Bust" : sum}{!!cur.removed?.length && <small>removed {cur.removed.map((r) => label(...r)).join(", ")}</small>}</div></div>

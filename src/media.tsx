@@ -2,10 +2,10 @@
 // The camera is opened once and the same stream feeds the scorer and the video call.
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { currentTurn, type GameState } from "../supabase/functions/game/engine.ts";
+import { currentTurn, type Action, type GameState } from "../supabase/functions/game/engine.ts";
 import { db, type Game } from "./api";
 import { attachVideo, createBoardVideo, supabaseSignal, type BoardVideo, type PeerStatus } from "./modules/board-video/index.ts";
-import type { DartScorer } from "./modules/dart-scorer/index.ts";
+import type { DartScorer, ScorerEvents } from "./modules/dart-scorer/index.ts";
 import { createVoiceCaller, type CallerEvent } from "./modules/voice-caller/index.ts";
 import { Act, Toggle, toast } from "./ui";
 import { mismatch, usePull, type Pull, type Seen } from "./pull";
@@ -72,7 +72,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   count.current = seen;
   // A dart typed in by hand may still be on its way to the count, so the two are compared once the score has been still for a while.
   const [settled, setSettled] = useState(false), fresh = useRef(settled); fresh.current = settled;
-  const [speed, setSpeed] = useState<{ frame: number; network: number } | null>(null);
+  const [speed, setSpeed] = useState<ScorerEvents["speed"] | null>(null);
   const darts = `${turnKey} ${cur.darts.map((d) => `${d.s}x${d.m}`).join()}`;
   useEffect(() => {
     fresh.current = false; setSettled(false);
@@ -81,6 +81,9 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
   }, [darts]);
   const cam = useRef(stream); cam.current = stream;
   const gone = useRef(false);
+  const solo = !!s.cfg.solo;
+  // Alone you may throw again before the last turn has closed, or while your best leg still throws. Those darts wait for your next turn.
+  const early = useRef<Action[]>([]), empty = useRef(false), pulling = useRef(pull); pulling.current = pull;
   const [zoomer, setZoomer] = useState<Zoomer | null>(null), [zoom, setZoom] = useState(1), [zooming, setZooming] = useState(false), [place, setPlace] = useState<{ x: number; y: number; r: number } | null>(null);
   // From the start of a zoom until the board is found again, a change in the picture is not a dart.
   const moving = useRef(false), unsettled = useRef(false);
@@ -139,7 +142,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
       const sc = m.createDartScorer(el);
       scorer.current = sc;
       const myTurn = () => { const g = now.current; return currentTurn(g).p === me && !g.confirm && !moving.current && !unsettled.current; };
-      sc.setIdle(currentTurn(now.current).p !== me);
+      sc.setIdle(!solo && currentTurn(now.current).p !== me);
       unsettled.current = moving.current;
       if (moving.current) sc.cameraMoving(true);
       sc.on("boardStatus", (v) => { setBoard(v); if (v === "locked" && !moving.current) unsettled.current = false; });
@@ -148,21 +151,31 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
       sc.on("framing", (v) => setFrame(v.ok ? "" : v.hint ?? "Move the phone to fit the whole board"));
       sc.on("dart", (d) => {
         setSeen(null); // counted before this dart, and the scorer counts again now
+        const dart: Action = { type: "dart", s: d.multiplier ? d.segment : 0, m: d.segment ? d.multiplier : 0, src: "c", conf: d.confidence };
+        const last = pulling.current && !pulling.current.held ? pulling.current : null;
+        if (solo && empty.current && !moving.current && !unsettled.current && (last || currentTurn(now.current).p !== me)) {
+          if (early.current.length < 3) early.current.push(dart);
+          last?.now();
+          return;
+        }
         if (!myTurn()) return;
+        empty.current = false;
         thrown();
-        if (!now.current.turnOver) live.send({ type: "dart", s: d.multiplier ? d.segment : 0, m: d.segment ? d.multiplier : 0, src: "c", conf: d.confidence });
+        if (!now.current.turnOver) live.send(dart);
       });
       // The count drops to nothing as the darts come out, so compare with the last one before that.
       sc.on("count", (v) => { if (!moving.current && (v.seen > 0 || !count.current)) setSeen(v); });
       sc.on("speed", setSpeed);
-      sc.on("dartsRemoved", () => { if (myTurn()) pulled(fresh.current ? mismatch(now.current, count.current) : ""); setSeen(null); });
+      sc.on("dartsRemoved", () => { empty.current = true; early.current = []; if (myTurn()) pulled(fresh.current ? mismatch(now.current, count.current) : ""); setSeen(null); });
       sc.start().catch(() => { if (!off) { toast("Camera scoring could not start. Tap the scores in instead"); setBoard("failed"); } });
     }).catch(() => { if (!off) { toast("Camera scoring could not load. Tap the scores in instead"); setBoard("failed"); } });
     return () => { off = true; scorer.current?.stop(); scorer.current = null; unsettled.current = false; setPlace(null); setBoard("loading"); setLight(""); setFrame(""); };
   }, [stream, score]);
   useEffect(() => {
-    if (cur.p === me) scorer.current?.resetTurn();
-    scorer.current?.setIdle(cur.p !== me);
+    // Darts of this turn that are in the board already must not become part of the background.
+    if (cur.p === me && early.current.length) { empty.current = false; early.current.splice(0).forEach((a) => live.send(a)); }
+    else if (cur.p === me) scorer.current?.resetTurn();
+    scorer.current?.setIdle(!solo && cur.p !== me);
     setSeen(null);
   }, [turnKey]);
   // Something that was not a dart does not use up one of the three.
@@ -220,7 +233,7 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
     videoNote: !row.video || cur.p === me ? "" : peers[cur.p] === "unavailable" ? "Video cannot connect. Scores still update" : peers[cur.p] === "connected" && waited ? "Their camera is off" : "Connecting video…",
     settings: <div>
       <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>
-      {score && speed && <p class="small dim">Camera speed on this phone: {speed.frame} ms a picture, {speed.network} ms a dart check</p>}
+      {score && speed && <p class="small dim">Camera speed on this phone: {speed.frame} ms a picture, {speed.network} ms a dart check, {speed.model} model</p>}
       <Toggle on={say} set={(v) => { keep("voice", v); setSay(v); if (v) void caller.unlock(); caller.setEnabled(v); }}>Voice caller</Toggle>
       {say && <Toggle on={each} set={(v) => { keep("eachdart", v); setEach(v); caller.setMode(v ? "darts-and-turns" : "turns-only"); }}>Call every dart</Toggle>}
       {stream && <button class="btn slim" onClick={() => setStream(null)}>Turn off the camera</button>}</div>,

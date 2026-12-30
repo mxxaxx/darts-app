@@ -5,12 +5,12 @@
  * then holds still, compare it with the last settled picture of the board and score whatever is new.
  */
 import { apply, inv, R, scaled, scoreAt, type Mat3 } from './geometry.ts';
-import { BoardMesh, voteFor } from './boardMesh.ts';
+import { BoardMesh, flightShift, voteFor } from './boardMesh.ts';
 import { change, study, voteAt, type Board } from './irregular.ts';
 import { vote } from './vote.ts';
 import { contrast, planes, type BoardFit, type Rings } from './boardFinder.ts';
 import { type Rgba } from './image.ts';
-import { changedAway, patched, changedSince, FLAT, flatten, newTips, readTips, sharpness, type Flat, type RunTips, type Tip } from './tipNet.ts';
+import { chances, changedAway, patched, changedSince, FLAT, flatten, newTips, readTips, sharpness, type Flat, type RunBoard, type RunTips, type Tip } from './tipNet.ts';
 
 export interface DartEvent { segment: number; multiplier: 0 | 1 | 2 | 3; confidence: number; /** where it landed, mm from the bull, x right, y down */ x: number; y: number }
 export interface ScorerEvents {
@@ -24,14 +24,14 @@ export interface ScorerEvents {
   /** darts in the board now, not counting those there when the turn began; looks at whole pictures, whatever was scored; sent again after every scored dart, even if the number is the same */
   count: { seen: number; sure: number };
   /** ms this phone needs per camera frame and per network run, now and then */
-  speed: { frame: number; network: number };
+  speed: { frame: number; network: number; /** which main network this phone got */ model: 'large' | 'small' };
 }
 export type Emit = <K extends keyof ScorerEvents>(event: K, value: ScorerEvents[K]) => void;
 
 export const TRACK = 480; // side used for tracking between full looks
 
 /** What a change must look like to count as a dart. Tuned on simulated scenes where nobody throws and on real throws. */
-export const LIMIT = { looks: 3, /** votes needed */ yes: 1.2, /** the same after many pictures that all agree */ least: 0.4, /** enough after two looks */ sure: 3.5, /** off the board */ miss: 2, focus: 0.75 };
+export const LIMIT = { looks: 3, /** votes needed */ yes: 1.2, /** the same after many pictures that all agree */ least: 0.4, /** enough after two looks */ sure: 3.5, /** off the board */ miss: 2, focus: 0.75, /** mm a flight may seem to slide because the phone moved; a resting phone stays under 4 */ slide: 8 };
 
 /** Darts land one at a time, so a second one in the same look must be clear in its own right. */
 const throwOf = <T extends { x: number; y: number; score: number }>(t: T[]): T[] =>
@@ -52,19 +52,20 @@ export class ScorerCore {
   private recent: number[] = [];
   private busy = false; private quiet = 0; private skipped = 0;
   private refCrisp = 1; private soft = 0; private pulled = 0;
+  private refH: Mat3 | null = null; // where the camera stood when `ref` was taken
   private looks = 0; private hyps: { x: number; y: number; n: number; sum: number; undo: number; away: number; seen: number; before: number; odd: number; first: number; last: number }[] = [];
   private moving = false; private rebase = false; private epoch = 0; private told = 0;
   trace?: (o: unknown) => void;
-  private emit: Emit; private run: RunTips; private one: RunTips | null;
-  private base: Flat | null = null; private baseSeen: Tip[] | null = null; // the board as this turn began
-  private due = 2; private tally: Tip[][] = []; private counted = '';
+  private emit: Emit; private run: RunTips; private one: RunBoard | null;
+  private base: Flat | null = null; private baseCount: number[] | null = null; // the board as this turn began
+  private due = 2; private tally: number[][] = []; private counted = '';
   private refStudy: Board | null = null;
   private refSeen: Tip[] | null = null; // darts the one-picture model sees in the last settled picture
   /** `run` compares two pictures, `one` looks at a single picture. */
-  constructor(run: RunTips, emit: Emit, one: RunTips | null = null) { this.run = run; this.emit = emit; this.one = one; }
+  constructor(run: RunTips, emit: Emit, one: RunBoard | null = null) { this.run = run; this.emit = emit; this.one = one; }
 
   /** Player's turn begins. Darts still in the board become part of the background. */
-  resetTurn(): void { this.epoch++; this.base = this.ref; this.baseSeen = null; this.recount(); this.empty = this.tips.length ? null : this.ref; this.tips = []; this.max = 3; this.moved = true; this.still = 0; this.forget(); }
+  resetTurn(): void { this.epoch++; this.base = this.ref; this.baseCount = null; this.recount(); this.empty = this.tips.length ? null : this.ref; this.tips = []; this.max = 3; this.moved = true; this.still = 0; this.forget(); }
   /** The app moves the picture itself (zoom). Nothing counts until the board is found again; darts already scored stay scored. */
   cameraMoving(on: boolean): void {
     this.moving = on; this.epoch++; this.forget();
@@ -133,7 +134,7 @@ export class ScorerCore {
     if (!this.ref) { this.settleOn(now, tiny, crisp); this.base ??= now; if (!this.tips.length) this.empty = now; if (this.rebase) { this.rebase = false; this.setStatus('locked'); } return; }
     const epoch = this.epoch, ref = this.ref, diff = changedSince(ref, now), faint = changedSince(ref, now, 0.04);
     if (diff > 0.22) { this.forget(); return; } // someone is in front of the board
-    if (faint < 0.00008 && diff < 0.0006) { this.forget(); this.refSmall = tiny; await this.count(now); return; }
+    if (faint < 0.00008 && diff < 0.0006) { this.forget(); this.refSmall = tiny; this.refH = full.H; await this.count(now); return; }
     const small = diff < 0.0006;
     if (small && this.quiet > 0 && faint < this.quiet * 1.6 && ++this.skipped < 6) { await this.count(now); return; }
     this.skipped = 0;
@@ -153,10 +154,12 @@ export class ScorerCore {
     const lost = gone.filter((t) => t.score > Math.max(0.3, seen?.[0]?.score ?? 0) && this.tips.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 12)).length;
     if (this.tips.length > 0 && (bare || lost >= this.tips.length)) {
       if (++this.pulled < 2) return;
-      this.tips = []; this.max = 3; this.settleOn(now, tiny, crisp); this.empty = now; this.base = now; this.baseSeen = null; this.recount(); this.emit('dartsRemoved', undefined); return;
+      this.tips = []; this.max = 3; this.settleOn(now, tiny, crisp); this.empty = now; this.base = now; this.baseCount = null; this.recount(); this.emit('dartsRemoved', undefined); return;
     }
     this.pulled = 0;
     if (lost) return; // darts are being pulled: wait until the board is clear
+    // The phone itself has moved: darts already in the board now look different, and that is not a throw. Start from here.
+    if (this.refH && flightShift(this.refH, full.H, im) > LIMIT.slide) { this.settleOn(now, tiny, crisp); return; }
     if (this.tips.length >= this.max) return; // a turn is three darts; anything else is a hand or a pulled dart
 
     // A dart must be seen in the same place in several separate looks, and be the only thing that changed.
@@ -168,7 +171,7 @@ export class ScorerCore {
     // The second model knows nothing about the first one's answer: does it see a dart there now, and did it see one before?
     let here: Tip[] = [];
     if (this.one && added.length) {
-      this.refSeen ??= readTips(await this.one(ref), 0.02); here = readTips(await this.one(now), 0.02);
+      this.refSeen ??= readTips((await this.one(ref)).tips, 0.02); here = readTips((await this.one(now)).tips, 0.02);
       if (epoch !== this.epoch) return;
     }
     // Plain vision, no network: is a bed broken here that was whole before?
@@ -208,31 +211,27 @@ export class ScorerCore {
     this.settleOn(next.length ? patched(ref, now, taken, next) : now, tiny, crisp);
   }
   /** Take this picture as the board to compare with from here on. */
-  private settleOn(now: Flat, tiny: Flat, crisp: number): void { this.ref = now; this.refSeen = null; this.refStudy = null; this.refSmall = tiny; this.refCrisp = crisp; this.quiet = 0; this.recount(); this.forget(); }
+  private settleOn(now: Flat, tiny: Flat, crisp: number): void { this.ref = now; this.refH = this.fit?.H ?? null; this.refSeen = null; this.refStudy = null; this.refSmall = tiny; this.refCrisp = crisp; this.quiet = 0; this.recount(); this.forget(); }
   private recount(): void { this.due = 2; this.tally = []; this.counted = ''; }
   /**
-   * How many darts are in the board, from whole settled pictures by the one-picture network. It is right in about 7 of 10
-   * pictures, and `sure` says when: above 0.6 it was right 9 times in 10 on held-out photos.
+   * How many darts are in the board, from two whole settled pictures by the one-picture network, which was trained to
+   * count up to three. It says how sure it is of each number, so `sure` can be read as a chance.
    */
   private async count(now: Flat): Promise<void> {
     if (!this.one || !this.due) return;
     const epoch = this.epoch;
-    if (!this.baseSeen && this.base) { const b = readTips(await this.one(this.base), 0.15); if (epoch !== this.epoch) return; this.baseSeen = b; this.base = null; }
-    const t = readTips(await this.one(now), 0.05).filter((q) => Math.hypot(q.x, q.y) < 200);
+    if (!this.baseCount && this.base) { const b = chances((await this.one(this.base)).count); if (epoch !== this.epoch) return; this.baseCount = b; this.base = null; }
+    const c = chances((await this.one(now)).count);
     if (epoch !== this.epoch) return;
-    this.tally.push(t);
+    this.tally.push(c);
     if (--this.due) return;
-    const all: { x: number; y: number; s: number }[] = [];
-    for (const l of this.tally) for (const q of l) { const o = all.find((p) => Math.hypot(p.x - q.x, p.y - q.y) < 6); if (o) o.s += q.score; else all.push({ x: q.x, y: q.y, s: q.score }); }
-    let seen = 0, sure = 1;
-    for (const o of all) {
-      if (this.baseSeen?.some((q) => Math.hypot(q.x - o.x, q.y - o.y) < 6)) continue;
-      const m = Math.min(0.99, o.s / this.tally.length), p = 1 / (1 + Math.exp(-(3.01 * Math.log(m / (1 - m)) + 1.88)));
-      if (p > 0.5) seen++;
-      sure *= Math.max(p, 1 - p);
-    }
+    const mean = [0, 1, 2, 3].map((k) => this.tally.reduce((a, t) => a + t[k], 0) / this.tally.length);
     this.tally = [];
-    if (this.counted !== String(seen)) { this.counted = String(seen); this.emit('count', { seen, sure: sure * sure }); }
+    let seen = mean.indexOf(Math.max(...mean)), sure = mean[seen];
+    // Darts that were there when the turn began do not count. The network stops at three, so then a full board proves nothing.
+    const had = this.baseCount ? this.baseCount.indexOf(Math.max(...this.baseCount)) : 0;
+    if (had) { sure = seen === 3 ? 0 : sure * this.baseCount![had]; seen = Math.max(0, seen - had); }
+    if (this.counted !== String(seen)) { this.counted = String(seen); this.emit('count', { seen, sure }); }
   }
   private forget(): void { this.hyps = []; this.looks = 0; this.soft = 0; this.pulled = 0; }
 
@@ -264,7 +263,8 @@ export class ScorerCore {
     else if (t) hint = 'Tilt the phone up a little. The top of the board is cut off.';
     else if (b) hint = 'Tilt the phone down a little. The bottom of the board is cut off.';
     else if (big < 300) hint = 'Move the phone closer to the board.';
-    else if (min / big < 0.6) hint = 'Move the phone more in front of the board. The angle is too steep.';
+    // Past about 40 degrees the network still misses many darts on boards it was not trained on.
+    else if (min / big < 0.76) hint = 'Move the phone more in front of the board. The angle is too steep.';
     this.frameHint(hint);
   }
 

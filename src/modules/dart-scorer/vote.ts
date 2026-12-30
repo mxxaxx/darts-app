@@ -19,5 +19,5 @@ export function vote(b: Ballot): number {
   const third = 0.2 * lg(b.odd, 0.05);
   return b.seen === undefined || b.before === undefined
     ? 3.115 * lg(b.score) - 0.11 * lg(b.undo) - 1.478 * first + third + 3.173
-    : 3.256 * lg(b.score) - 0.025 * lg(b.undo) - 1.925 * first + 1.004 * lg(b.seen, 0.04) - 0.365 * lg(b.before, 0.04) + third + 4.236;
+    : 3.509 * lg(b.score) + 0.013 * lg(b.undo) - 1.771 * first + 1.147 * lg(b.seen, 0.04) - 0.718 * lg(b.before, 0.04) + third + 3.963;
 }

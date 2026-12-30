@@ -1,5 +1,6 @@
 // A phone whose camera shows a recorded turn of real darts plays online: darts score by themselves and pulling them passes the turn.
-// CLIP is an .mjpeg file at 30 fps, because Chrome plays it at that speed whatever it was made at. WANT is the expected darts, such as "T20 5 1".
+// AGAIN=1 plays a second turn too. CLIP is an .mjpeg file at 30 fps, because Chrome plays it at that speed whatever it was made at. WANT is the expected darts, such as "T20 5 1".
+// The clip must start with about 4 seconds of empty board: the scorer needs that long to load and time itself.
 import { chromium, devices } from "playwright";
 const base = process.env.APP_URL ?? "http://localhost:5173/", tag = Date.now().toString(36).slice(-5), shots = process.env.SHOTS;
 const phone = async (n, args) => {
@@ -27,6 +28,10 @@ try {
     if (await b.getByRole("button", { name: "Treble" }).isVisible()) { ok = true; break; }
     await a.waitForTimeout(150);
   }
+  // The next turn needs no tap on the camera phone either.
+  if (ok && process.env.AGAIN) { const one = got; got = ""; await b.getByRole("button", { name: "All three missed" }).click(); ok = false;
+    for (const end = Date.now() + 40000; Date.now() < end && !ok; await a.waitForTimeout(150)) { const now = (await b.locator(".darts button").allInnerTexts()).join(" ").replace(/\s*check/g, " check").replace(/\s+/g, " "); if (now) got = now; ok = !!got && await b.getByRole("button", { name: "Treble" }).isVisible(); }
+    console.log("second turn:", got); if (got !== one) ok = false; }
   console.log(ok ? "turn passed by pulling the darts" : "the turn never passed");
   if (!ok || (process.env.WANT && process.env.WANT !== got)) { console.log("FAILED, wanted", process.env.WANT, "got", got); process.exitCode = 1; } else console.log("camera ok");
 } finally { if (shots) await a.screenshot({ path: `${shots}/cam-end.png` }); await Promise.all([a.end(), b.end()]); }

@@ -131,5 +131,5 @@ export function Me({ me, name }: { me: string; name: string }) {
       {box(s.t180, "180s")}{box(s.t140, "140 or more")}{box(s.t100, "100 or more")}{box(s.hi_out || "–", "highest finish")}{box(s.best_leg ?? "–", "fewest darts in a leg")}</div>
       : s === null && <p class="dim">Your stats appear after your first finished game.</p>}
     <button class="btn wide" onClick={() => db.auth.signOut()}>Sign out</button>
-    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee (CC BY 4.0). Caller voice made with Kokoro-82M.</p></div>;
+    <p class="dim small">Camera scoring was trained on the <a style="color:inherit" href="https://ieee-dataport.org/open-access/deepdarts-dataset">DeepDarts dataset</a> by McNally, Walters, Vats, Wong and McPhee, and on changed photos from <a style="color:inherit" href="https://universe.roboflow.com">Roboflow Universe</a>: dartpg/autodarts_only_tip, darts-yolo/dart_final, darts-yolo/static_tip and jonas-workspace-lm7ia/dart-pose-v6 (all <a style="color:inherit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). Caller voice made with Kokoro-82M.</p></div>;
 }

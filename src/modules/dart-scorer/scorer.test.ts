@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { apply, scoreAt } from './geometry.ts';
 import { findBoard } from './boardFinder.ts';
+import { locate } from './boardMesh.ts';
 import { ScorerCore } from './scorer.ts';
-import { FLAT } from './tipNet.ts';
+import { changedAway, FLAT } from './tipNet.ts';
 
 describe('scoreAt', () => {
   it('reads the usual beds', () => {
@@ -38,12 +39,12 @@ describe('findBoard', () => {
 });
 
 /** A drawn board with blue blocks for darts, `k` px per mm. */
-function draw(k: number, darts: [number, number][], cx = 240, cy = 240) {
+function draw(k: number, darts: [number, number][], cx = 240, cy = 240, surround = [140, 130, 120], red = [190, 40, 35], green = [20, 120, 60]) {
   const n = 480, data = new Uint8ClampedArray(n * n * 4);
   for (let y = 0, p = 0; y < n; y++) for (let x = 0; x < n; x++, p += 4) {
     const X = (x - cx) / k, Y = (y - cy) / k, r = Math.hypot(X, Y), s = scoreAt(X, Y), w = Math.floor(((Math.atan2(X, -Y) * 180) / Math.PI + 369) / 18) % 20;
-    const col = darts.some(([a, b]) => Math.abs(X - a) < 8 && Math.abs(Y - b) < 8) ? [30, 60, 230] : r > 225 ? [140, 130, 120] : r > 170 ? [20, 20, 20]
-      : s.multiplier === 1 && s.segment !== 25 ? (w % 2 ? [225, 210, 175] : [25, 24, 22]) : (s.segment === 25 ? s.multiplier === 2 : w % 2 === 0) ? [190, 40, 35] : [20, 120, 60];
+    const col = darts.some(([a, b]) => Math.abs(X - a) < 8 && Math.abs(Y - b) < 8) ? [30, 60, 230] : r > 225 ? surround : r > 170 ? [20, 20, 20]
+      : s.multiplier === 1 && s.segment !== 25 ? (w % 2 ? [225, 210, 175] : [25, 24, 22]) : (s.segment === 25 ? s.multiplier === 2 : w % 2 === 0) ? red : green;
     data.set([...col, 255], p);
   }
   return { data, width: n, height: n };
@@ -58,6 +59,23 @@ const fakeNet = (at: [number, number][]) => async (x: Float32Array) => {
   return o;
 };
 
+it('finds a small, faded board in a bright orange surround', () => {
+  const p = locate(draw(0.7, [], 250, 230, [255, 70, 0], [115, 70, 65], [45, 90, 60]))!;
+  expect(p).toBeTruthy();
+  expect(Math.hypot(apply(p.H, 0, 0).x - 250, apply(p.H, 0, 0).y - 230)).toBeLessThan(1.5);
+});
+
+it('takes a long dart seen from the side for one dart, but not a wide change', () => {
+  const n = FLAT * FLAT, grey = new Float32Array(3 * n).fill(0.5), paint = (from: number, to: number, half: number) => {
+    const o = grey.slice();
+    for (let y = 0; y < FLAT; y++) for (let x = 0; x < FLAT; x++) { const X = (x - FLAT / 2) * 0.8, Y = (y - FLAT / 2) * 0.8; if (X > from && X < to && Math.abs(Y) < half) for (let c = 0; c < 3; c++) o[c * n + y * FLAT + x] = 0.1; }
+    return o;
+  };
+  const tip = [{ x: -90, y: 0 }];
+  expect(changedAway(grey, paint(-90, 120, 12), tip)).toBe(0);
+  expect(changedAway(grey, paint(-90, 120, 90), tip)).toBeGreaterThan(0.05);
+});
+
 describe('ScorerCore', () => {
   const A: [number, number] = [0, -60], B: [number, number] = [70, 40];
   const setup = () => {
@@ -71,7 +89,10 @@ describe('ScorerCore', () => {
     expect(got).toEqual(['locked', 'dart 20', 'dartsRemoved']);
   }, 60000);
   it('counts the darts in the board, leaving out those there before the turn', async () => {
-    const got: number[] = [], one = async (x: Float32Array) => fakeNet([A, B])(new Float32Array([...new Float32Array(x.length), ...x]));
+    const got: number[] = [], one = async (x: Float32Array) => {
+      const tips = await fakeNet([A, B])(new Float32Array([...new Float32Array(x.length), ...x])), n = tips.subarray(0, (FLAT / 2) ** 2).filter((v) => v > 0).length;
+      return { tips, count: Float32Array.from([0, 1, 2, 3], (k) => (k === n ? 5 : 0)) };
+    };
     const core = new ScorerCore(fakeNet([A, B]), (e, v) => { if (e === 'count') got.push((v as { seen: number }).seen); }, one);
     const show = async (im: ReturnType<typeof draw>, n = 40) => { for (let i = 0; i < n; i++) await core.frame(im, im, () => im); };
     await show(draw(1.1, [A])); core.resetTurn(); await show(draw(1.1, [A])); await show(draw(1.1, [A, B]));
