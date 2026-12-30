@@ -155,6 +155,19 @@ th:nth-child(2), td:nth-child(2) { text-align: left; } tr.me td { color: var(--a
 
 /* Shared pieces: a player's own board, a number with its name, a tappable block */
 .avatar { width: var(--s); height: var(--s); flex: none; border-radius: 50%; display: grid; place-items: center; background: repeating-conic-gradient(from var(--turn), var(--tone) 0 calc(var(--step) / 2), var(--line) 0 var(--step)); }
-.avatar b { width: 66%; height: 66%; border-radius: 50%; background: var(--bg); color: var(--sisal); display: grid; place-items: center; font: 880 calc(var(--s) * .4)/1 var(--num); font-stretch: 80%; }
+.avatar { position: relative; } .avatar::before { content: ""; position: absolute; inset: 9%; border-radius: 50%; background: repeating-conic-gradient(from var(--turn), #120818 0 calc(var(--step) / 2), var(--sisal) 0 var(--step)); }
+.avatar b { position: relative; width: 54%; height: 54%; border-radius: 50%; background: var(--bg); color: var(--sisal); display: grid; place-items: center; font: 880 calc(var(--s) * .34)/1 var(--num); font-stretch: 80%; }
 .stat b { display: block; font: 880 40px/1 var(--num); font-stretch: 64%; } .stat span { display: block; margin-top: 3px; font-size: 13px; line-height: 1.25; color: var(--dim); }
 .tile { display: block; width: 100%; padding: 14px; border-radius: 14px; background: var(--panel); color: inherit; text-align: left; text-decoration: none; transition: transform .08s; } .tile:active { transform: scale(.98); }
+
+/* Start screen */
+.slab small { display: block; margin-top: 7px; font: 500 15px/1.2 -apple-system, system-ui, sans-serif; }
+div.slab { position: relative; padding: 0 !important; } .slab .fill { display: block; width: 100%; padding: 28px 18px 18px; text-align: left; font: inherit; font-stretch: inherit; border-radius: inherit; }
+.slab .alter { position: absolute; right: 6px; bottom: 6px; min-height: 44px; padding: 0 12px; font: 600 15px/1 -apple-system, system-ui, sans-serif; text-decoration: underline; text-underline-offset: 4px; }
+.call { padding: 12px; border-radius: 14px; background: var(--sisal); color: var(--bg); text-decoration: none; } .call .btn { display: grid; place-items: center; background: none; color: var(--bg); } .call .btn.main { background: var(--bg); color: var(--sisal); } .call b { font-size: 17px; }
+.mates { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } .mates button { display: grid; justify-items: center; gap: 7px; padding: 4px 0; min-width: 0; } .mates button:active .avatar { transform: scale(.94); }
+.mates span:not(.avatar) { max-width: 100%; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mates i { width: 58px; height: 58px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font: 880 24px/1 var(--num); font-stretch: 80%; }
+.run { display: flex; align-items: center; justify-content: space-between; gap: 14px; } .run > div { display: flex; align-items: center; gap: 10px; } .run b { font: 880 46px/.9 var(--num); font-stretch: 80%; }
+.run span { font-weight: 600; line-height: 1.2; } .run small, .last small { display: block; margin-top: 3px; font-size: 14px; font-weight: 400; color: var(--dim); }
+.run ol { margin: 0; padding: 0; list-style: none; display: flex; gap: 3px; flex: none; } .run li { width: 17px; padding-top: 24px; text-align: center; font-size: 12px; color: var(--dim); background: linear-gradient(var(--line), var(--line)) top / 100% 20px no-repeat; } .run li.hit { background-image: linear-gradient(var(--sisal), var(--sisal)); color: var(--sisal); }
+.last { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; font-weight: 600; } .plain { color: var(--sisal); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--dim); }
