@@ -1,4 +1,4 @@
-// Plays every kind of practice on an iPhone-sized screen. Needs only `npm run dev`: the server's answers are faked.
+// Plays every kind of practice on an iPhone-sized screen. Needs `npm run dev`, not a build, for the switch to a free account: the server's answers are faked.
 import { chromium, devices } from "playwright";
 import assert from "node:assert/strict";
 const base = process.env.APP_URL ?? "http://localhost:5173/", shots = process.env.SHOTS;
@@ -49,7 +49,7 @@ try {
   await tap("Back"); await see("which every account has for now");
   const open = async (n) => { await p.locator(".drill").filter({ hasText: n }).click(); };
   await open("Bob's 27"); await see("Start with 27 points"); await shot("drill-rules"); await tap("Start drill"); await see("Hit double 1"); await shot("drill");
-  assert.equal(await p.getByRole("button", { name: "Double", exact: true }).getAttribute("aria-pressed"), "true");
+  await p.getByRole("button", { name: "Double", exact: true, pressed: true }).waitFor();
   await p.locator(".pad .aim").click(); await see("Score 29"); await tap("End turn, rest missed"); await see("Hit double 2");
   await p.reload(); await see("Turn 2 of 21"); await tap("Menu"); await tap("Leave for now"); await see("Not finished yet"); await tap("Carry on");
   for (let i = 2; i <= 6; i++) await tap("All three missed").then(() => p.waitForTimeout(60)); await see("That was the last one").catch(() => {});
