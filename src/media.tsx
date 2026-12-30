@@ -235,9 +235,6 @@ export function useMedia(row: Game, s: GameState, me: string, live: Play, held =
 
   const scoring = !!stream && score && board !== "failed";
   const wrong = pull ? pullWrong : scoring && settled && cur.p === me ? mismatch(s, seen) : "";
-  // The player stands too far away to read a warning, so it is also spoken, once a turn.
-  const warned = useRef("");
-  useEffect(() => { if (wrong && warned.current !== turnKey) { warned.current = turnKey; announce({ type: "check" }); } }, [wrong, turnKey]);
   const tip = !scoring ? "" : board === "loading" ? "Loading camera scoring. The first time takes a moment" : zooming ? "Zooming" : light || frame || (board === "locked" ? "Board found. Throw when ready" : board === "lost" ? "Lost the board. Point the phone back at it" : "Looking for the board");
   const fit = place && zoomer?.real ? () => {
     const el = mine.current!, w = el.videoWidth, h = el.videoHeight;

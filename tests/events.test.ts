@@ -49,6 +49,6 @@ it("has a clip for everything it calls", async () => {
   expect(clips.has("check")).toBe(true);
   for (let n = 1; n <= 501; n++) for (const c of clipsFor({ type: "bust", left: n })) expect(clips.has(c), c).toBe(true);
   for (let n = 1; n <= 180; n++) for (const c of [...clipsFor({ type: "turn", total: n }), ...clipsFor({ type: "require", left: n })]) expect(clips.has(c), c).toBe(true);
-  for (const type of ["next", "yours", "win", "check"] as const) expect(clips.has(clipsFor({ type })[0]), type).toBe(true);
+  for (const type of ["next", "yours", "win"] as const) expect(clips.has(clipsFor({ type })[0]), type).toBe(true);
   expect(clipsFor({ type: "turn", total: 60, left: 441 })).toEqual(["n60", "l441"]);
 });

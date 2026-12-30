@@ -20,8 +20,6 @@ export type CallerEvent =
   | { type: "next" }
   /** The turn has come to the player with this phone: "Your throw". */
   | { type: "yours" }
-  /** The camera counts other darts than are scored: "Check the score". */
-  | { type: "check" }
   | { type: "correction"; total?: number; left?: number };
 
 export type CallerMode = "darts-and-turns" | "turns-only";
@@ -90,7 +88,6 @@ export function clipsFor(event: CallerEvent): string[] {
     case "win":
     case "next":
     case "yours":
-    case "check":
       return [event.type];
     case "correction":
       return event.total !== undefined && whole(event.total, 0, 180)
