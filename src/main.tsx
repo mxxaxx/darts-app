@@ -3,7 +3,7 @@ import { render } from "preact";
 import { useEffect, useErrorBoundary, useState } from "preact/hooks";
 import type { Session } from "@supabase/supabase-js";
 import { db, gameOp, liveChannel, googleEnabled, setName, signUp } from "./api";
-import { Friends, Home, Me, NewGame, Rankings } from "./pages";
+import { CodeField, Friends, Home, Me, NewGame, Rankings } from "./pages";
 import { Dartboard, T20 } from "./dartboard";
 import { GameScreen } from "./game";
 import { PracticeGame, PracticeHome, PracticeSetup } from "./practice-pages";
@@ -102,7 +102,7 @@ function App() {
   if (!name) return <PickName id={me} done={(n) => { setName(me, n); setMyName(n); }} />;
   const [at, arg] = route;
   if (at === "game" && arg) return <GameScreen key={arg} id={arg} me={me} />;
-  if (at === "join" && arg) return <Join code={arg} />;
+  if (at === "join" && arg) return <Join key={arg} code={arg} />;
   if (at === "practice") return arg === "play" ? <PracticeGame me={me} /> : arg === "game" ? <PracticeSetup me={me} /> : <PracticeHome me={me} />;
   if (at === "new") return <NewGame me={me} />;
   return <>
@@ -114,7 +114,7 @@ function Join({ code }: { code: string }) {
   useEffect(() => {
     gameOp({ op: "join", code }).then((g) => location.replace(`#/game/${g.id}`), (e) => setErr(errText(e)));
   }, [code]);
-  return <div class="page"><h1>{err ? "Could not join" : "Joining…"}</h1>{err && <><p>{err}</p><button class="btn" onClick={() => go("/")}>Back to Play</button></>}</div>;
+  return <div class="page"><h1>{err || "Joining…"}</h1>{err && <><p class="dim">Code {code}. Check it with your friend and try again.</p><CodeField /><button class="link" onClick={() => go("/")}>Back to Play</button></>}</div>;
 }
 /** If a screen breaks, offer a way on. The game itself is safe on the server. */
 function Safe() {
