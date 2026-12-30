@@ -2,7 +2,7 @@
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { currentTurn, type Action, type GameState } from "../supabase/functions/game/engine.ts";
-import type { DartScorer, ScorerEvents } from "./modules/dart-scorer/index.ts";
+import type { DartScorer } from "./modules/dart-scorer/index.ts";
 import { Act, Toggle, toast } from "./ui";
 import { mismatch, SURE, usePull, type Pull, type Seen } from "./pull";
 import type { Play } from "./useGame";
@@ -52,7 +52,6 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
   const most = useRef<Seen | null>(null);
   // A dart typed in by hand may still be on its way to the count, so the two are compared once the score has been still for a while.
   const [settled, setSettled] = useState(false), fresh = useRef(settled); fresh.current = settled;
-  const [speed, setSpeed] = useState<ScorerEvents["speed"] | null>(null);
   const darts = `${turnKey} ${cur.darts.map((d) => `${d.s}x${d.m}`).join()}`;
   useEffect(() => {
     fresh.current = false; setSettled(false);
@@ -151,7 +150,7 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
         // None of the darts were scored by the camera, so it does not report them as pulled. Two darts or more, because one can be a mistake.
         else if (v.seen === 0 && most.current && most.current.seen >= 2 && myTurn() && !pulling.current) out();
       });
-      sc.on("speed", setSpeed);
+      sc.on("speed", (v) => console.info(`Camera speed: ${v.frame} ms a picture, ${v.network} ms a dart check, ${v.model} model`));
       const out = () => {
         empty.current = true; early.current = [];
         const n = currentTurn(now.current).darts.length, top = most.current;
@@ -194,13 +193,12 @@ export function useMedia(s: GameState, me: string, live: Play, held = false): Me
     scoring,
     settings: <div>
       {!rated && <Toggle on={score} set={(v) => { setScore(v); keep("camscore", v); }}>Score with the camera</Toggle>}
-      {score && speed && <p class="small dim">Camera speed on this phone: {speed.frame} ms a picture, {speed.network} ms a dart check, {speed.model} model</p>}
       {stream && <button class="btn slim" onClick={() => setStream(null)}>Turn off the camera</button>}</div>,
   };
 }
 
 /** Your own camera on your turn. The video stays mounted because scoring reads it. */
-export function MediaView({ m, my, big, wanted }: { m: Media; my: boolean; big: boolean; wanted: boolean }) {
+export function MediaView({ m, my, big, wanted, quiet }: { m: Media; my: boolean; big: boolean; wanted: boolean; /** Scores are being tapped in, so the camera is only offered in small. */ quiet?: boolean }) {
   const show = m.camOn && my && big;
   const touches = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef<{ gap: number; zoom: number } | null>(null);
   const gap = () => { const [a, b] = [...touches.current.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -224,7 +222,7 @@ export function MediaView({ m, my, big, wanted }: { m: Media; my: boolean; big: 
         <button aria-label="Zoom in" disabled={m.zoom >= m.zoomer.max} onClick={() => m.zoomer!.set(m.zoom * 1.25)}>+</button>
         {m.fit && <button class="fit" onClick={m.fit}>Fit board</button>}</div>}
       {show && m.tip && <div class={`tip ${m.tipBad ? "bad" : ""}`} aria-live="polite">{m.tip}</div>}</div>
-    {!m.camOn && wanted && <Act class="btn slim wide" onAct={m.openCam}>{m.camError ? "Try the camera again" : "Turn on the camera"}</Act>}
+    {!m.camOn && wanted && <Act class={quiet ? "link quiet" : "btn slim wide"} onAct={m.openCam}>{m.camError ? "Try the camera again" : "Turn on the camera"}</Act>}
     {m.camError && <p class="err small">{m.camError}</p>}
   </>;
 }

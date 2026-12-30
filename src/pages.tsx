@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import type { Config } from "../supabase/functions/game/engine.ts";
 import { db, gameOp, liveChannel, loadNames, nameOf, setName, type Game } from "./api";
 import { Dartboard, T20 } from "./dartboard";
-import { RATED } from "./game";
+import { RATED } from "./rating";
 import { Rating } from "./rating";
 import { loadBook } from "./practice";
 import { streak, weekday } from "./streak";

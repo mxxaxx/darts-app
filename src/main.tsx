@@ -90,7 +90,9 @@ function App() {
       .then(({ count: c }) => live && setAsks(c ?? 0));
     count();
     const changed = () => { count(); dispatchEvent(new Event("friends")); };
-    const ch = liveChannel("asks").on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, changed).subscribe();
+    const ch = liveChannel("asks").on("postgres_changes", { event: "*", schema: "public", table: "friendships" }, changed)
+      // Look again once connected: a request sent while the phone was still connecting is not announced.
+      .subscribe((s) => s === "SUBSCRIBED" && changed());
     // iPhone drops live updates while the phone sleeps.
     const wake = () => document.visibilityState === "visible" && changed();
     document.addEventListener("visibilitychange", wake);

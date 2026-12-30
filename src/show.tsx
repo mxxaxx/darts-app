@@ -44,7 +44,8 @@ export function Show({ s, me, team, skip }: { s: GameState; me: string; team: 0 
   if (m.kind === "start") {
     const first = currentTurn(s).t, played = s.leg > 1, sides = s.teams[0][0] === s.teams[1][0];
     return <div class="show start" key={m.id} aria-hidden="true">{([0, 1] as const).map((t) => <div key={t} class={`half ${t === team ? "mine" : "theirs"}`}>
-      <b>{sides ? `Side ${t + 1}` : names(t)}</b>{played && <b class="legs-now">{s.legsWon[t]}</b>}{t === first && <span>{!sides && t === team ? "Throw" : "Throws"} first</span>}</div>)}</div>;
+      {played && <b class="legs-now">{s.legsWon[t]}</b>}
+      <b>{sides ? `Side ${t + 1}` : names(t)} <em>{(sides ? 1 : s.teams[t].length) > 1 || !sides && t === team ? "throw" : "throws"} {t === first ? "first" : "second"}</em></b></div>)}</div>;
   }
   return <div class={`show ${m.kind} ${m.mine ? "mine" : "theirs"}`} key={m.id} style={`--ms:${m.ms}ms`} aria-hidden="true">
     {m.kind !== "high" && <><i class="rays" /><i class="rays two" /></>}
